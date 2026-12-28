@@ -146,6 +146,8 @@ export function step(state, day, { random, local }) {
   const slept = state.slept || []; state.slept = []; for (const [who, place] of slept) add(who, 4, 5.7 + .8 * random('wakes', who), place, 'sleepout', { keep: 1, after: 'rug' })
   if (hot && !wet(21, 28)) for (const [who, place] of [['denny', 'land1.bed'], ['ruthie', 'land3.bed'], ['walter', 'roof.bed1'], ['curtis', 'roof.bed2']]) if (some('sleeps out ' + who, .62)) { add(who, 22.7 + .7 * random('beds down', who), 28, place, 'sleepout', { keep: 1, load: 'rug' }); state.slept.push([who, place]) }
 
+  // ------------------------------------------------------------ leaves: in the fall Stan is out with the broom while the sun is still on the tree
+  if (local.yearDay > 262 && local.yearDay < 330 && wd !== 0 && !wet(15.6, 17.3)) add('stan', 16.2, 17.15, 'yard.leaves', 'sweep')
   // ------------------------------------------------------------ snow: Stan digs from the door to the alley, before nine, and again at five if more has come down
   const cleared = state.path, falls = { snow: air.snow, temp: air.temp, spells: air.spells.map(s => ({ ...s, from: at(s.from), to: at(s.to) })) }, digs = []
   for (const [a, b] of [[8.2, 9.1], [17.2, 18.1]]) if (lying(falls, at(a)) > .8 && !wet(a - .1, b + .1) && path(cleared, falls.spells, digs, at(a)).clean < .6) { digs.push({ from: at(a), to: at(b) }); for (let i = 0; i < 10; i++) add('stan', a + (b - a) * i / 10, a + (b - a) * (i + 1) / 10, 'yard.dig' + i, 'shovel', { load: 'shovel', after: 'shovel', close: 1 }) }
@@ -177,7 +179,7 @@ export function step(state, day, { random, local }) {
   ]
   // The last of them is still up when the day turns over at four, and the next day finds them there.
   let vigil = null
-  up.forEach((list, i) => { const [who, place, doing] = pick('awake ' + i, list), h = [24.6, 25.7, 26.75][i] + .3 * random('from', i); if (i === 2) vigil = [who, place, doing]; add(who, h, i === 2 ? 28 : i ? 27.75 + .2 * random('for', i) : h + .9 + .6 * random('for', i), place, doing) })
+  up.forEach((list, i) => { const [who, place, doing] = pick('awake ' + i, list), h = [24.6, 25.5, 26.65][i] + .2 * random('from', i); if (i === 2) vigil = [who, place, doing]; add(who, h, i === 2 ? 28 : i ? 26.65 + .2 * random('for', i) : h + .5 + .4 * random('for', i), place, doing) })
   if (state.vigil) add(state.vigil[0], 4, 4.5 + .4 * random('gives up'), state.vigil[1], state.vigil[2])
   // and somebody is always up before the light
   const [e1, e2] = [[['artie', 'a0.desk', 'type'], ['carmen', 'a1.r', 'baby'], ['odessa', 'c0.stand', 'drink'], ['esther', 'e0.e', 'knit']], [['stan', 'a4.chair', 'read'], ['loretta', 'f2.stove', 'cook'], ['lucia', 'd2.stand', 'fold1'], ['betty', 'h1.look', 'drink']]].map((list, i) => pick('early ' + i, list.filter(e => e[0] !== state.vigil?.[0])))

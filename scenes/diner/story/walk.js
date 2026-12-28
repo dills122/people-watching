@@ -1,5 +1,6 @@
 // Walking. Where each foot comes down is decided before the first step, so a planted foot never slides, on the level or on the diner's steps.
 // Everything here is in the diner's own measure, in metres: x along the car from its near end towards the door (left in the picture), z out towards us.
+import { dice } from '../../../jam/people.js'
 const TH = .262, DO = [4.73, 8.15], DX = [-Math.cos(TH), Math.sin(TH)], DZ = [-Math.sin(TH), -Math.cos(TH)]
 export const FLR = .92, PV = .16
 export const toWorld = (x, z) => [DO[0] + DX[0] * x + DZ[0] * z, DO[1] + DX[1] * x + DZ[1] * z]
@@ -22,11 +23,26 @@ function round(points) {
   }
   out.push(points.at(-1)); return out
 }
+// Nobody walks along a ruler. The line bends a little to one side and the other, never by much, and comes back to where it was going at every corner, step and stop.
+const strolling = dice('strolling'), inRoom = (x, z) => z < 0 && z > -4.02 && x > -.2 && x < 8.4
+function drifting(line, broad, key) {
+  const out = [line[0]], at = [0]; for (let i = 1; i < line.length; i++) at.push(at[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1])); const long = at.at(-1); if (long < 2.4) return line
+  const a = strolling(key, 'bends') * 6.28, b = strolling(key, 'bends again') * 6.28, side = d => { const [x, z] = spotOn(line, at, d), room = inRoom(x, z) ? .035 : z > 1.95 || x > 9.7 || z < -6 ? .3 : .11; return broad * room * (.65 * Math.sin(d / 1.45 + a) + .35 * Math.sin(d / .83 + b)) * ease(d / 1.6) * ease((long - d) / 1.6) }
+  for (let i = 1; i < line.length; i++) { const [p, q] = [line[i - 1], line[i]], l = at[i] - at[i - 1], n = Math.max(1, Math.ceil(l / .4)); if (l < 1e-6) continue; const ux = (q[0] - p[0]) / l, uz = (q[1] - p[1]) / l; for (let k = 1; k <= n; k++) { const s = side(at[i - 1] + l * k / n); out.push([p[0] + ux * l * k / n - uz * s, p[1] + uz * l * k / n + ux * s]) } }
+  return out
+}
+const spotOn = (pts, at, d) => { let i = 1; while (i < at.length - 1 && at[i] < d) i++; const u = Math.min(1, Math.max(0, (d - at[i - 1]) / (at[i] - at[i - 1] || 1))), a = pts[i - 1], b = pts[i] ?? a; return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u] }
 // The steps: where feet land going up, measured from the foot, and how long each takes.
 const TREADS = [.42, .68, 1.0, 1.28, 1.65], CLIMB = [.62, .66, .66, .6, .52], DESCEND = [.55, .58, .62, .6, .56], FOOT = [7.2, 1.3]
 
+// How long it takes to sit down and to get up again, ms.
+export const SIT = 2300, RISE = 2000
 // way: points on the ground, with 'up' or 'down' where the steps come. start: ms. Returns a walk to hand to `along`.
-export function walk(way, start, { pace = 1.3, tall = 1, slow = 1 } = {}) {
+// pace: metres a second; an ordinary evening's stroll is .8. slow: longer over each step of the stairs. broad: how much the line may bend. key: whoever shares one bends together. mood: whose own unevenness it is, so that two friends drift apart and close up again.
+// Nothing here depends on the start, so that a walk can be tried out first and moved to its time afterwards.
+export function walk(way, start, { pace = .82, tall = 1, slow = 1.25, broad = 1, key, mood: own } = {}) {
+  key ??= Math.round(pace * 1e4) * 31 + way.length * 7 + Math.round(((way[0][0] ?? 0) * 13 + (way.at(-1)[0] ?? 0) * 17 + (way.at(-1)[1] ?? 0) * 5) * 100); const stairs = way.includes('up') || way.includes('down')
+  const mood = strolling(own ?? key, 'mood') * 6.28, breath = i => 1 + (pace < 1.15 ? .09 * Math.sin(i / 2.3 + mood) + .06 * Math.sin(i / 5.1 + 2 * mood) : 0)
   const runs = []; let flat = []
   for (const p of way) {
     if (p === 'up') { flat.push(FOOT); runs.push({ flat }, { up: 1 }); flat = [[FOOT[0], FOOT[1] - TREADS[4]]] }
@@ -40,9 +56,10 @@ export function walk(way, start, { pace = 1.3, tall = 1, slow = 1 } = {}) {
   for (const r of runs) {
     if (r.flat) {
       if (r.flat.length < 2) { line(r.flat[0]); continue }
-      const w0 = at.length ? at.at(-1) : 0; for (const p of round(r.flat)) line(p)
-      const long = at.at(-1) - w0, n = Math.max(1, Math.round(long / (tall * (.31 + .26 * pace / tall)))), step = long / n, dt = Math.max(.46, step / pace)
-      for (let i = 1; i <= n; i++) { falls.push(w0 + step * i); times.push(times.at(-1) + dt * (falls.length === 2 ? 1.25 : r === last && i === n ? 1.2 : 1)) }
+      const w0 = at.length ? at.at(-1) : 0; for (const p of broad ? drifting(round(r.flat), broad, key) : round(r.flat)) line(p)
+      const go = stairs && inRoom(...r.flat[r.flat.length >> 1]) ? pace * .88 : pace, long = at.at(-1) - w0, n = Math.max(1, Math.round(long / (tall * (.31 + .26 * go / tall)))), step = long / n, dt = Math.max(.42, step / go), easy = go < 1.15 && n > 3
+      // slower off the mark, and slowing down over the last few steps before a stop
+      for (let i = 1; i <= n; i++) { const first = falls.length, left = r === last ? n - i : 9; falls.push(w0 + step * i); times.push(times.at(-1) + dt * breath(first) * (first === 1 ? 1.3 : easy && first === 2 ? 1.1 : left === 0 ? easy ? 1.45 : 1.25 : easy && left === 1 ? 1.22 : easy && left === 2 ? 1.08 : 1)) }
     } else {
       const w0 = at.at(-1), up = r.up; line(up ? [FOOT[0], FOOT[1] - TREADS[4]] : FOOT)
       for (let i = 0; i < 5; i++) { const d = up ? TREADS[i] : TREADS[4] - (TREADS[3 - i] ?? 0); falls.push(w0 + d); times.push(times.at(-1) + (up ? CLIMB[i] : DESCEND[i]) * slow); if (up ? i === 3 : i === 0) door = times.at(-1) } // over the sill

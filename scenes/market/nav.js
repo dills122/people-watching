@@ -7,14 +7,14 @@ const pic = (X, Y) => { const [x, y] = gnd(X, Y); return [x, y] }
 const inward = [-0.916, -0.4], G = WALL.at(WALL.gm)
 export const DOORS = {
   gate: [[G[0] + 8.6, G[1] - 3.4], [G[0] + 4.2, G[1] + 1.6], [G[0], G[1]], [G[0] + inward[0] * 3.4, G[1] + inward[1] * 3.4]],
-  hall: [[-1.65, 85.1], [-1.65, 82.2]], alleyR: [[12.6, 88.6], [9.2, 87.6], [9.1, 82.4]], alleyL: [[-15.2, 88.2], [-12.6, 87.4], [-12.5, 82.0]],
-  near1: [[-0.9, 17.2], [-1.2, 21.6]], near2: [[2.6, 17.2], [3.0, 21.6]], near3: [[6.4, 17.2], [6.8, 21.6]], near4: [[9.8, 17.2], [10.0, 21.4]],
+  hall: [[0.3, 83.8], [-1.0, 83.75], [-1.65, 82.2]], alleyR: [[12.6, 88.6], [9.2, 87.6], [9.1, 82.4]], alleyL: [[-15.2, 88.2], [-12.6, 87.4], [-12.5, 82.0]],
+  near1: [[-0.9, 16.2], [-1.2, 21.6]], near2: [[2.6, 16.2], [3.0, 21.6]], near3: [[6.4, 16.2], [6.8, 21.6]], near4: [[9.8, 16.2], [10.0, 21.4]],
   right1: [[17.2, 23.6], [13.9, 23.0]], right2: [[22.6, 33.2], [19.4, 32.4]], right3: [[27.2, 41.0], [23.8, 40.4]], right4: [[31.6, 48.0], [28.2, 47.6]],
-  roof1: [[-6.6, 17.6], [-6.9, 22.6]], roof2: [[-10.4, 17.6], [-11.0, 23.6]]
+  roof1: [[-6.6, 16.0], [-6.9, 22.6]], roof2: [[-10.4, 16.0], [-11.0, 23.6]]
 }
 const ROW = { 1: 23.42, 2: 33.0, 3: 42.58, 4: 52.17, 5: 61.75, 6: 71.33 }
 for (const [id, z] of Object.entries(ROW)) { const t = (z - 21.5) / 57.5, x = LP(t)[0]; DOORS['house' + id] = [[x - 1.5, z + 0.1], [x + 1.6, z - 0.2]] }
-for (const [id, x, z] of [[7, -23.99, 82.24], [8, -17.7, 83.14], [9, 11.8, 83.9], [10, 16.83, 83.2], [11, 21.7, 82.06]]) DOORS['house' + id] = [[x, z + 1.5], [x, z - 1.7]]
+for (const [id, x, z] of [[7, -23.99, 82.24], [8, -17.7, 83.14], [9, 11.8, 83.9], [10, 16.83, 83.2], [11, 21.7, 82.06]]) DOORS['house' + id] = [[x + 1.5, z + 1.2], [x + 0.3, z + 1.1], [x, z - 1.7]] // in, and then aside, behind the wall
 export const BAKERY = 'house3', TAVERN = 'house2', INN = 'house10'
 
 // ---- things to walk round. Boxes are [x0, y0, x1, y1]; rounds are [x, y, r]. A little room for shoulders is added.
@@ -42,13 +42,13 @@ class Ground {
     for (let k = 0; k < m; k++) for (let i = 0; i < m; i++) { const a = this.d[i][k]; if (a < INF) for (let j = 0; j < m; j++) if (a + this.d[k][j] < this.d[i][j] - 1e-9) { this.d[i][j] = a + this.d[k][j]; this.via[i][j] = this.via[i][k] } }
   }
   within(x, y, room = 0) { for (const b of this.b) if (x > b[0] - room && x < b[2] + room && y > b[1] - room && y < b[3] + room) return true; for (const r of this.r) if ((x - r[0]) ** 2 + (y - r[1]) ** 2 < (r[2] + room) ** 2) return true; return false }
-  clear(ax, ay, bx, by) { // can one walk straight from a to b? Something you are already standing against does not count.
-    const dx = bx - ax, dy = by - ay
-    for (const b of this.b) { if (Math.max(ax, bx) <= b[0] || Math.min(ax, bx) >= b[2] || Math.max(ay, by) <= b[1] || Math.min(ay, by) >= b[3]) continue
+  clear(ax, ay, bx, by) { // can one walk straight from a to b? Something you are standing right against need not leave room for your shoulders, but you still go round it.
+    const dx = bx - ax, dy = by - ay, on = (b, x, y) => x > b[0] && x < b[2] && y > b[1] && y < b[3], LESS = ROOM - 0.04
+    for (let b of this.b) { if (on(b, ax, ay) || on(b, bx, by)) b = [b[0] + LESS, b[1] + LESS, b[2] - LESS, b[3] - LESS]; if (Math.max(ax, bx) <= b[0] || Math.min(ax, bx) >= b[2] || Math.max(ay, by) <= b[1] || Math.min(ay, by) >= b[3]) continue
       let t0 = 0, t1 = 1; if (Math.abs(dx) > 1e-9) { let u = (b[0] - ax) / dx, v = (b[2] - ax) / dx; if (u > v) [u, v] = [v, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, v) } if (Math.abs(dy) > 1e-9) { let u = (b[1] - ay) / dy, v = (b[3] - ay) / dy; if (u > v) [u, v] = [v, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, v) }
       if (t1 - t0 > 1e-6 && !((t0 === 0 && ax > b[0] && ax < b[2] && ay > b[1] && ay < b[3]) || (t1 === 1 && bx > b[0] && bx < b[2] && by > b[1] && by < b[3]))) return false }
     const l = dx * dx + dy * dy || 1e-9
-    for (const r of this.r) { const u = Math.min(1, Math.max(0, ((r[0] - ax) * dx + (r[1] - ay) * dy) / l)), q = (ax + dx * u - r[0]) ** 2 + (ay + dy * u - r[1]) ** 2, rr = r[2] * r[2]; if (q < rr - 1e-6 && (ax - r[0]) ** 2 + (ay - r[1]) ** 2 > rr && (bx - r[0]) ** 2 + (by - r[1]) ** 2 > rr) return false }
+    for (let r of this.r) { if ((ax - r[0]) ** 2 + (ay - r[1]) ** 2 <= r[2] * r[2] || (bx - r[0]) ** 2 + (by - r[1]) ** 2 <= r[2] * r[2]) r = [r[0], r[1], r[2] - LESS]; const u = Math.min(1, Math.max(0, ((r[0] - ax) * dx + (r[1] - ay) * dy) / l)), q = (ax + dx * u - r[0]) ** 2 + (ay + dy * u - r[1]) ** 2, rr = r[2] * r[2]; if (q < rr - 1e-6 && (ax - r[0]) ** 2 + (ay - r[1]) ** 2 > rr && (bx - r[0]) ** 2 + (by - r[1]) ** 2 > rr) return false }
     return true
   }
   near(a) { const key = a[0].toFixed(1) + ',' + a[1].toFixed(1); let l = this.seen.get(key); if (!l) { l = []; for (let i = 0; i < this.n.length; i++) if (this.clear(a[0], a[1], this.n[i][0], this.n[i][1])) l.push([i, Math.hypot(a[0] - this.n[i][0], a[1] - this.n[i][1])]); if (this.seen.size > 3000) this.seen.clear(); this.seen.set(key, l) } return l }

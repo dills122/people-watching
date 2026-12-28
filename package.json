@@ -12,6 +12,8 @@
     "check:one": "node jam/check.js",
     "preview": "node jam/preview.js",
     "look": "node jam/look.js",
+    "pace": "node jam/pace.js",
+    "pops": "node jam/pops.js",
     "bake": "node jam/bake.js",
     "stills": "node tools/stills.mjs",
     "cover": "node tools/cover.mjs"

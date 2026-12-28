@@ -55,6 +55,7 @@ export class Pen {
     this.sx = loose ? 0 : OX; this.sy = loose ? 0 : OY; this.lit = 1
   }
   clear() { this.n = this.m = 0; return this }
+  fade(from, k) { const u = this.u; k = Math.min(1, Math.max(0, k)); for (let i = from * 7 + 2; i < this.n * 7; i += 7) { const c = u[i]; u[i] = (c & 0xffffff | Math.round((c >>> 24) * k) << 24) >>> 0 } return this } // whatever has been drawn since `from`, k as strong
   seed(k) { this.k = k * 37 & 1023; return this }
   r() { return wob[this.k = this.k + 1 & 1023] }
   put(x, y, c, c2, u, v, meta) { const o = this.n * 7, f = this.f, w = this.u; f[o] = x; f[o + 1] = y; w[o + 2] = c; w[o + 3] = c2; f[o + 4] = u; f[o + 5] = v; w[o + 6] = meta; return this.n++ }

@@ -11,6 +11,8 @@ import { terrier } from './wardrobe.js'
 import { shopDoor } from './ways.js'
 
 const KCUT = [576, 322, 204, 300], RAIL = 838, RAILTOP = 842, PEOPLETOP = 296, FLOORTOP = 436, SLICES = [7.5, 20.5, 33.5, 46.5, 59.5], LAYERS = 6, MOST = 40000, ROWS = 200
+// How many corners a round shape gets, in shadows, reflections and bodies: every one is paid for again by everybody in the hall, and only the nearest are big enough to show them.
+const CLOSE = 21, CORNERS = { far: [8, 7, 8], back: [11, 8, 12], front: [13, 9, 15], near: [16, 11, 20], cast: [16] }
 export async function mount(canvas, signal, { asset }) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' })
   if (!gl) throw new Error('This painting needs WebGL 2')
@@ -42,7 +44,7 @@ export async function mount(canvas, signal, { asset }) {
   const balls = new Float32Array(1024 * ROWS * 4), raw = new ArrayBuffer(MOST * 48), u32 = new Uint32Array(raw), f32 = new Float32Array(raw), u8 = new Uint8Array(raw); let nBalls = 0, nParts = 0, nSolid = MOST
   tex.balls = k.texture(gl.TEXTURE_2D, gl.NEAREST); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 1024, ROWS)
   const partBuffer = k.keep('Buffer', gl.createBuffer()), fan = k.keep('Buffer', gl.createBuffer()), bodyVAO = k.keep('VertexArray', gl.createVertexArray())
-  gl.bindVertexArray(bodyVAO); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, fan); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(Array.from({ length: 18 }, (_, i) => [0, i + 1, i + 2]).flat()), gl.STATIC_DRAW)
+  gl.bindVertexArray(bodyVAO); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, fan); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(Array.from({ length: 22 }, (_, i) => [0, i + 1, i + 2]).flat()), gl.STATIC_DRAW)
   gl.bindBuffer(gl.ARRAY_BUFFER, partBuffer); gl.bufferData(gl.ARRAY_BUFFER, raw.byteLength, gl.DYNAMIC_DRAW); for (let i = 0; i < 5; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribDivisor(i, 1) }
   const from = first => { const o = first * 24; gl.vertexAttribIPointer(0, 1, gl.UNSIGNED_INT, 24, o); gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, 24, o + 4); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 24, o + 8); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 24, o + 12); gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, 24, o + 20) }
   const spotBuffer = k.keep('Buffer', gl.createBuffer()), spotVAO = k.keep('VertexArray', gl.createVertexArray()), spots = new Float32Array(8 * 900)
@@ -63,18 +65,19 @@ export async function mount(canvas, signal, { asset }) {
   function shape(list, color, kind, z, lamp = [1, 0, 1]) { const s = nBalls; for (const b of list) balls.set(b, nBalls++ * 4); part(s, list.length, ...color, kind, 0, z, lamp); again() }
   // The openings people pass through. Beyond one, only what shows inside it is painted.
   const GATES = new Float32Array(9 * 4); DOORS.forEach(([x, y, w, h], i) => { const a = cam([x - w / 2, y + h, END]), b = cam([x + w / 2, y, END]); GATES.set([a[0], a[1], b[0], b[1] + 1], (i + 1) * 4) }); for (const i of [0, 1, 2]) GATES.set([shopDoor(i) - 0.58, shopDoor(i) + 0.58, 0, 3.1], (i + 6) * 4)
-  const bodies = new Map(), STEPS = [0, 1, 0, 2]; let turn = 0
-  const outfits = new WeakMap(), outfit = p => { if (p.model) return p.model; if (p.look.dog) return terrier[p.act === 'walk' ? STEPS[Math.floor(p.e / 0.16) & 3] : 0]; let set = outfits.get(p.look); if (!set) outfits.set(p.look, set = {}); const seat = p.pose?.seat !== undefined, far = p.y > 47, key = `${far} ${seat} ${p.cL ?? ''} ${p.cR ?? ''}`; return set[key] ??= build(p.look, { seat, cL: p.cL, cR: p.cR, far }) }
+  const bodies = new Map(); let turn = 0
+  const outfits = new WeakMap(), outfit = p => { if (p.model) return p.model; if (p.look.dog) return terrier[Math.round((Math.sin(p.e / 0.6 * TAU) * p.gait + 1) * (terrier.length - 1) / 2)]; let set = outfits.get(p.look); if (!set) outfits.set(p.look, set = {}); const far = p.y > 47, key = `${far} ${p.cL ?? ''} ${p.cR ?? ''}`; return set[key] ??= build(p.look, { cL: p.cL, cR: p.cR, far }) }
   function body(p, lit) {
+    // lamp: how brightly the lamps shine on them, from which side, how far they are off the floor (their shadow and reflection shrink away: on the stairs, and in a doorway), and the door they are in
     const model = outfit(p); let b = bodies.get(p.id)
     if (!b || b.model !== model) bodies.set(p.id, b = { model, at: new Float32Array(model.balls * 4), far: new Float32Array(model.prims), order: Uint16Array.from({ length: model.prims }, (_, i) => i), lamp: [0, 0, 0, 0] })
     b.turn = turn
     place(model, p.x, p.up ?? 0, p.y, p.dir ?? 0, p.pose, b.at, b.order, b.far)
-    const [I, side] = lampAt(p.x, p.y, lit); b.lamp[0] = I; b.lamp[1] = side; b.lamp[2] = (p.up ?? 0) > 0.7 || p.gate ? 1 : 0; b.lamp[3] = p.gate ?? 0
+    const z0 = p.y, [I, side] = lampAt(p.x, p.y, lit); b.lamp[0] = I; b.lamp[1] = side; const up = p.up ?? 0; b.lamp[2] = up > 0.7 || p.gate ? 1 : p.look ? Math.min(0.98, Math.max(smooth(0.1, 0.7, up), p.x > 17 && z0 > 17 ? smooth(17.3, 18.4, p.x) : 0, smooth(68.3, 69.75, z0))) : 0; b.lamp[3] = p.gate ?? 0
     if (nBalls + model.balls > 1024 * ROWS) return
-    const shows = !b.lamp[2] && !p.within, base = nBalls, z = p.y, px = F / Math.max(z, 0.6), small = px < 27, { head, tint, kind, edge, fine, solid, prims, nor: N } = model, lamp = (Math.min(255, I * 230) | side * 127 + 128 << 8 | (b.lamp[2] ? 255 : 0) << 16 | b.lamp[3] << 24) >>> 0; if (nParts + prims * 2 > MOST || nSolid + prims > MOST * 2) return;
+    const shows = b.lamp[2] < 1 && !p.within, base = nBalls, z = p.y, px = F / Math.max(z, 0.6), small = px < 27, { head, tint, kind, edge, fine, solid, prims, nor: N } = model, lamp = (Math.min(255, I * 230) | side * 127 + 128 << 8 | Math.round(b.lamp[2] * 255) << 16 | b.lamp[3] << 24) >>> 0; if (nParts + prims * 2 > MOST || nSolid + prims > MOST * 2) return;
     balls.set(b.at, base * 4); nBalls += model.balls
-    if (z < 50) { const w = clamp(px * 0.03, 0.5, 1.4) / 2; const least = z > 30 ? 2 : 1; for (let i = 0; i < prims; i++) if (edge[i] >= least) { const j = nParts++ * 6; u32[j] = head[i] + base; u32[j + 1] = 16777216; f32[j + 3] = w; f32[j + 4] = z; u32[j + 5] = lamp } }
+    if (z < 50) { const w = clamp(px * 0.03, 0.5, 1.4) / 2; const fade = w * smooth(50, 44, z), small = fade * smooth(30, 26, z); for (let i = 0; i < prims; i++) { const w = edge[i] >= 2 ? fade : edge[i] ? small : 0; if (w < 0.06) continue; const j = nParts++ * 6; u32[j] = head[i] + base; u32[j + 1] = 16777216; f32[j + 3] = w; f32[j + 4] = z; u32[j + 5] = lamp } }
     const cs = Math.cos(p.dir ?? 0), sn = Math.sin(p.dir ?? 0)
     for (let i = 0; i < prims; i++) {
       const q = b.order[i]; if (small && fine[q]) continue; const j = nParts++ * 6; u32[j] = head[q] + base; u32[j + 1] = tint[q]; f32[j + 3] = 0; f32[j + 4] = z; u32[j + 5] = lamp
@@ -106,7 +109,7 @@ export async function mount(canvas, signal, { asset }) {
 
   // Only the hall is painted at full size. Shadows, reflections and people have smaller sheets of their own, just tall enough for the
   // part of the picture they can be in; one last pass puts everything together on the canvas.
-  let sheets = null, view = [0, 0, 1, H], pix = [W, H], out = [W, H], hallIs = '', calm = false, gone = false
+  let sheets = null, view = [0, 0, 1, H], pix = [W, H], out = [W, H], hallIs = '', hallAt = -9, calm = false, gone = false
   const quad = (target, w, h) => { gl.bindFramebuffer(gl.FRAMEBUFFER, target); gl.viewport(0, 0, w, h); gl.bindVertexArray(none) }, blend = (a, b) => { gl.enable(gl.BLEND); gl.blendFunc(a, b) }
   function band(y0, y1, s, samples) {
     const [x, y, per, h] = view, a = Math.max(y, y0), b = Math.min(y + h * per, y1), p = per / s, w = Math.max(2, Math.ceil(pix[0] * s)), t = Math.max(2, Math.ceil((b - a) / p)), sheet = k.sheet(w, t), ms = samples && k.sheet(w, t, { samples })
@@ -122,8 +125,8 @@ export async function mount(canvas, signal, { asset }) {
       const per = Math.min(W / w, H / h), vw = w * per, vh = h * per, x = clamp((vw < 560 ? 794 : 772) - vw / 2, 0, W - vw), y = (H - vh) * 0.72; view = [x, y, per, h]; pix = [w, h]; hallIs = ''
       if (sheets) for (const q of Object.values(sheets)) k.drop(q.owns)
       const fine = clamp(1.5 * per, 0.5, 1)   // people are drawn at the size the approved picture was
-      sheets = { hall: k.sheet(w, h, { mips: true }), floor: k.sheet(w, h, { count: 2 }), rail: null, glow: band(0, H, 0.25), shadow: band(FLOORTOP, RAILTOP, fine * 0.6, 4), mirror: band(FLOORTOP, RAILTOP, fine * 0.58), people: band(PEOPLETOP, RAILTOP, fine, 4) }
-      const f = k.fbo(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sheets.floor.texs[0], 0); sheets.rail = { f, owns: [['Framebuffer', f]] }
+      sheets = { hall: k.sheet(w, h, { mips: true }), floor: k.sheet(w, h, { count: 2 }), next: k.sheet(w, h, { count: 2 }), glow: band(0, H, 0.25), shadow: band(FLOORTOP, RAILTOP, fine * 0.6, 4), mirror: band(FLOORTOP, RAILTOP, fine * 0.58), people: band(PEOPLETOP, RAILTOP, fine, 4) }
+      for (const q of [sheets.floor, sheets.next]) { const f = k.fbo(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, q.texs[0], 0); q.rail = f; q.owns = [...q.owns, ['Framebuffer', f]] }
     },
     draw(frame) {
       if (gone || !sheets) return
@@ -132,28 +135,32 @@ export async function mount(canvas, signal, { asset }) {
       const common = { uView: view, uPix: pix, uSunDir: L.S, uSun: [L.through, L.end], uDay: L.daylight, uMist: L.air.mist, uTint: L.tint, uHaze: L.haze, uHigh: L.high, uRim: L.rim, uMix: [L.mixes.morning, L.mixes.evening, L.mixes.cloudy], uBeam: tex.beam, uLamps: [lit.hall, lit.kiosk, lit.tickets, L.lampsUp], uShopOn: now.shops, uGild: L.sunlit.map((v, i) => v / [0.984, 0.903, 0.73][i]) }
 
       // The empty hall changes slowly: mix it again every ten seconds, or when a lamp, a sign or a train does.
-      const reset = setBoard(boardRows(frame)), is = Math.floor(frame.time / 10000) + JSON.stringify([now.windows, now.shops, now.kiosk, now.trains])
-      const fresh = reset || is !== hallIs
+      // The sunlight on the floor would be seen to jump. So it is painted ten seconds ahead as well, and the one turns into the other.
+      const reset = setBoard(boardRows(frame)), turnOf = Math.floor(frame.time / 10000), is = JSON.stringify([now.windows, now.shops, now.kiosk, now.trains]), step = frame.time / 10000 - turnOf
+      const fresh = reset || is !== hallIs || turnOf !== hallAt
       if (fresh) {
-        hallIs = is; gl.disable(gl.BLEND); setBeams(L); gl.disable(gl.BLEND)
+        const ahead = !reset && is === hallIs && turnOf === hallAt + 1; hallIs = is; hallAt = turnOf; gl.disable(gl.BLEND); setBeams(L); gl.disable(gl.BLEND)
         quad(sheets.hall.f, w, h); use.hall({ ...common, uM: tex.morning, uE: tex.evening, uC: tex.cloudy, uA: tex['mask-a'], uB: tex['mask-b'], uK: tex['mask-c'], uD: tex['mask-d'], uBoard: tex.board, uSky: [...L.skies.l, ...L.skies.r, ...L.skies.e].flat(), uCity: L.city, uDusk: Math.max(L.dusk, L.air.rain * 0.9, L.air.snow * 0.5), uAwake: now.awake, uLying: L.air.lying, uTrain: now.trains, uWindows: now.windows }); gl.drawArrays(gl.TRIANGLES, 0, 3)
         gl.bindTexture(gl.TEXTURE_2D, sheets.hall.tex); gl.generateMipmap(gl.TEXTURE_2D)
-        quad(sheets.floor.f, w, h); use.floor({ ...common, uHall: sheets.hall, uA: tex['mask-a'], uGleam: night, uDusk: L.dusk, uWet: wet(frame).slice(0, 4), uDamp: wet(frame)[4] }); gl.drawArrays(gl.TRIANGLES, 0, 3)
-        gl.bindFramebuffer(gl.FRAMEBUFFER, sheets.rail.f); gl.colorMask(true, true, true, false); blend(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); use.piece({ ...common, uTex: tex.rail, uBox: [0, RAIL, W, H - RAIL], uCell: [1, 1, 0, 0], uLamp: [lit.hall * 0.6, lit.hall * 0.25, 0, 0], uMix: [0, 0, 1], uZ: 99, uFlip: 0, uFade: 1 }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.colorMask(true, true, true, true)
+        if (ahead) [sheets.floor, sheets.next] = [sheets.next, sheets.floor]
+        for (const s of ahead ? [1] : [0, 1]) { const on = s ? sheets.next : sheets.floor, late = (turnOf + s) * 10 - frame.time / 1000, there = { ...frame, time: frame.time + late * 1000, local: { ...frame.local, ms: frame.local.ms + late * 1000, hour: frame.local.hour + late / 3600 } }, M = light(there, manifest.latitude)
+        gl.disable(gl.BLEND); quad(on.f, w, h); use.floor({ ...common, uSunDir: M.S, uSun: [M.through, M.end], uGild: M.sunlit.map((v, i) => v / [0.984, 0.903, 0.73][i]), uHall: sheets.hall, uA: tex['mask-a'], uGleam: night, uDusk: L.dusk, uWet: wet(frame).slice(0, 4), uDamp: wet(frame)[4] }); gl.drawArrays(gl.TRIANGLES, 0, 3)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, on.rail); gl.colorMask(true, true, true, false); blend(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); use.piece({ ...common, uTex: tex.rail, uBox: [0, RAIL, W, H - RAIL], uCell: [1, 1, 0, 0], uLamp: [lit.hall * 0.6, lit.hall * 0.25, 0, 0], uMix: [0, 0, 1], uZ: 99, uFlip: 0, uFade: 1 }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.colorMask(true, true, true, true) }
       }
 
       // Load the brush: everyone and everything, from the back of the hall to the front.
       nBalls = nParts = 0; nSolid = MOST
       const crew = hall(frame), all = [...crew.things, ...crew.people], groups = { clerk: [], gated: [], desk: [], far: [], back: [], front: [] }
-      for (const p of all) groups[p.gate ? 'gated' : p.within ?? (p.y > 45 ? 'far' : p.y > KIOSK[1] ? 'back' : 'front')].push(p)
-      const order = p => (p.deep ?? p.y) + ((p.up ?? 0) > 0.7 ? 0.5 : 0) + (p.over ? -0.01 : 0), runs = {}
+      for (const p of all) groups[p.gate ? 'gated' : p.within ?? ((p.deep ?? p.y) > 45 ? 'far' : (p.deep ?? p.y) > KIOSK[1] ? 'back' : 'front')].push(p)
+      const order = p => p.gate > 5 ? 100 + p.x : (p.deep ?? p.y) + ((p.up ?? 0) > 0.7 ? 0.5 : 0) + (p.over ? -0.01 : 0), runs = {}
+      for (const p of all) p.rank = order(p)
       const run = (name, fill) => { const a = nParts, b = nSolid; fill(); runs[name] = [a, nParts - a, b, nSolid - b] }
-      for (const name of ['clerk', 'gated', 'far', 'back', 'desk']) run(name, () => { for (const p of groups[name].sort((a, b) => order(b) - order(a))) body(p, lit) })
+      for (const name of ['clerk', 'gated', 'far', 'back', 'desk']) run(name, () => { for (const p of groups[name].sort((a, b) => b.rank - a.rank)) body(p, lit) })
       const hands = cy => { const m = frame.local.hour * 60 % 720, [kx, kz] = KIOSK, dark = [11, 36, 44], lamp = [1, 0, 0]
         for (const a of [-PI / 2 + 0.5, PI + 0.5]) { const nx = Math.cos(a), nz = Math.sin(a), at = (q, l, o) => [kx + nx * o - nz * Math.sin(q) * l, cy + Math.cos(q) * l, kz + nz * o + nx * Math.sin(q) * l], hand = (q, l, r) => shape([[...at(q + PI, 0.08, 1.25), r], [...at(q, l, 1.25), r]], dark, 3, 31, lamp); hand(m / 720 * TAU, 0.5, 0.05); hand(m % 60 / 60 * TAU, 0.82, 0.032); shape([[...at(0, 0, 1.26), 0.075]], [220, 74, 40], 3, 31, lamp) } }
       run('hands', () => hands(5.25)); run('hands below', () => hands(6.82))   // the second pair show in the floor, where the painted clock is reflected
       run('birds', () => { for (const { at: [x, y, z], dir, wing } of birds(frame)) { const s = Math.sin(dir), c = Math.cos(dir), P = (u, v, w, r) => [x + (u * c + w * s) * 0.62, y + v * 0.62, z + (w * c - u * s) * 0.62, r], col = [76, 106, 102]; for (const k of [-1, 1]) shape([P(0, 0, 0.16, 0.02), P(0, 0, -0.14, 0.02), P(k * 0.3, wing * 0.2, 0.02, 0.015), P(k * 0.62, wing * 0.55, -0.12, 0.006)], col, 0, z, [0.3, 0, 1]); shape([P(0, 0, 0.3, 0.035), P(0, 0.02, 0, 0.075), P(0, 0, -0.34, 0.03)], col, 0, z, [0.3, 0, 1]) } })
-      run('front', () => { for (const p of groups.front.sort((a, b) => order(b) - order(a))) body(p, lit) })
+      groups.front.sort((a, b) => b.rank - a.rank); run('front', () => { for (const p of groups.front) if (p.rank > CLOSE) body(p, lit) }); run('near', () => { for (const p of groups.front) if (p.rank <= CLOSE) body(p, lit) })
       run('cast', () => { for (const rings of [[[2.75, 0], [2.75, 3.1]], [[1.3, 4.1], [1.6, 6.5]]]) shape(rings.flatMap(([r, y]) => Array.from({ length: 12 }, (_, i) => [KIOSK[0] + Math.cos(i / 12 * TAU) * r, y, KIOSK[1] + Math.sin(i / 12 * TAU) * r, 0.02])), [0, 0, 0], 4, 31.5, [0, 0, 0]) })
       if (turn % 300 === 0) for (const [id, b] of bodies) if (b.turn < turn - 200) bodies.delete(id)
       gl.bindTexture(gl.TEXTURE_2D, tex.balls); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1024, Math.ceil(nBalls / 1024), gl.RGBA, gl.FLOAT, balls)
@@ -176,16 +183,16 @@ export async function mount(canvas, signal, { asset }) {
       const kioskPiece = (layer, row, flip) => { blend(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(none); use.piece({ ...common, ...layer.place, uTex: tex.kiosk, uBox: flip ? [KCUT[0], 605, KCUT[2], KCUT[3]] : KCUT, uCell: [4, 2, row, row ? 0 : 1], uLamp: [lit.hall * 0.75, now.kiosk * 0.95, now.kiosk * 0.62, now.kiosk], uZ: 31.5, uFade: flip ? lerp(1, 0.3, L.daylight) : 1, uFlip: flip ? 1 : 0 }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4) }
       const sunny = L.through > 0.01 || L.end > 0.01 ? 1 : 0, { shadow, mirror, people } = sheets
       // shadows (red) and the dimness under feet (green)
-      start(shadow, 0, 0, 0, 1); gl.disable(gl.BLEND); gl.colorMask(true, false, false, false); for (const name of ['far', 'back', 'front', 'cast']) paint(name, shadow, { uMode: 1, uCast: sunny }, name === 'far' ? 7 : 9)
-      for (const p of all) if (p.look && (p.up ?? 0) < 0.7 && !p.within && !p.gate) { const q = cam([p.x, 0, p.y]), r = 0.42 * q[3] * lerp(1, 1.5, night); spot(q[0], q[1], r, r * 0.3, 0, 1, 0, 1) }
+      start(shadow, 0, 0, 0, 1); gl.disable(gl.BLEND); gl.colorMask(true, false, false, false); for (const name of ['far', 'back', 'front', 'near', 'cast']) paint(name, shadow, { uMode: 1, uCast: sunny }, CORNERS[name][0])
+      for (const p of all) if (p.look && (p.up ?? 0) < 0.7 && !p.within && !p.gate) { const q = cam([p.x, 0, p.y]), r = 0.42 * q[3] * lerp(1, 1.5, night); spot(q[0], q[1], r, r * 0.3, 0, 1, 0, 1 - (bodies.get(p.id)?.lamp[2] ?? 0)) }
       blend(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.colorMask(false, true, false, false); dabs(shadow, lerp(0.45, 1, L.daylight)); gl.colorMask(true, true, true, true); shadow.done()
       // reflections
-      start(mirror, 0, 0, 0, 0); gl.disable(gl.BLEND); paint('far', mirror, { uMode: 2 }, 7); paint('back', mirror, { uMode: 2 }, 8); kioskPiece(mirror, 0, true); gl.disable(gl.BLEND); if (night > 0.3) paint('hands below', mirror, { uMode: 2 }, 10); paint('front', mirror, { uMode: 2 }, 10)
+      start(mirror, 0, 0, 0, 0); gl.disable(gl.BLEND); paint('far', mirror, { uMode: 2 }, CORNERS.far[1]); paint('back', mirror, { uMode: 2 }, CORNERS.back[1]); kioskPiece(mirror, 0, true); gl.disable(gl.BLEND); if (night > 0.3) paint('hands below', mirror, { uMode: 2 }, 10); for (const name of ['front', 'near']) paint(name, mirror, { uMode: 2 }, CORNERS[name][1])
       // everybody, from the back of the hall to the front. Unblended, so the graphics card only paints what will be seen; edges are smoothed by the sheet
       start(people, 0, 0, 0, 0); blend(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-      paint('clerk', people, { uClipped: 1 }, 12); paint('gated', people, {}, 10); gl.disable(gl.BLEND); paint('far', people, {}, 8); paint('back', people, {}, 12); kioskPiece(people, 1); gl.disable(gl.BLEND); paint('desk', people); kioskPiece(people, 0); gl.disable(gl.BLEND); paint('hands', people); paint('front', people, {}, 16); people.done()
+      paint('clerk', people, { uClipped: 1 }, 12); paint('gated', people, {}, 10); gl.disable(gl.BLEND); paint('far', people, {}, CORNERS.far[2]); paint('back', people, {}, CORNERS.back[2]); kioskPiece(people, 1); gl.disable(gl.BLEND); paint('desk', people); kioskPiece(people, 0); gl.disable(gl.BLEND); paint('hands', people); for (const name of ['front', 'near']) paint(name, people, {}, CORNERS[name][2]); people.done()
       // the hall, its floor, everyone in it, the glow of the lamps, and the print
-      quad(null, ...out); gl.disable(gl.BLEND); use.scene({ ...common, uView: [view[0], view[1], view[2] * w / out[0], out[1]], uPix: out, uCast: sunny, uShade: sheets.floor.texs[0], uLit: sheets.floor.texs[1], uShadow: shadow, uMirror: mirror, uPeople: people, uGlow: sheets.glow, uAtFloor: shadow.at, uAtPeople: people.at, uPanes: tex['mask-b'], uFlash: calm ? [0, 1] : flash(frame), uFall: [L.air.rain, L.air.snow, Math.max(L.air.rain, L.air.damp * 0.6), (frame.time / 1000 % 3600) * (calm ? 0.12 : 1)], uGrain: tex.grain }); gl.drawArrays(gl.TRIANGLES, 0, 3)
+      quad(null, ...out); gl.disable(gl.BLEND); use.scene({ ...common, uView: [view[0], view[1], view[2] * w / out[0], out[1]], uPix: out, uCast: sunny, uShade: sheets.floor.texs[0], uLit: sheets.floor.texs[1], uNext: sheets.next.texs[1], uStep: step, uShadow: shadow, uMirror: mirror, uPeople: people, uGlow: sheets.glow, uAtFloor: shadow.at, uAtPeople: people.at, uPanes: tex['mask-b'], uFlash: calm ? [0, 1] : flash(frame), uFall: [L.air.rain, L.air.snow, Math.max(L.air.rain, L.air.damp * 0.6), (frame.time / 1000 % 3600) * (calm ? 0.12 : 1)], uGrain: tex.grain }); gl.drawArrays(gl.TRIANGLES, 0, 3)
       if (runs.birds[1]) { gl.viewport(0, 0, ...out); blend(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); paint('birds', { place: { uView: [view[0], view[1], view[2] * w / out[0], out[1]], uPix: out } }) }
     },
     dispose() { if (gone) return; gone = true; letters.close(); bodies.clear(); k.free(); gl.getExtension('WEBGL_lose_context')?.loseContext(); canvas.width = canvas.height = 0 }

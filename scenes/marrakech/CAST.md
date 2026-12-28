@@ -36,7 +36,7 @@ Most people down there are passing through and you will never see them again. Th
 
 **The barber.** Striped robe, from eight until four, one chin after another.
 
-**The tea boy.** Mustard shirt, white cap and a tray held high. He trots between the sellers from half past eight until four, with a rest in the hottest hours.
+**The tea boy.** Mustard shirt, white cap and a tray held high. He walks the round of the sellers from half past eight until four, a little brisker than everybody else, with a rest in the hottest hours.
 
 ### Farther off
 

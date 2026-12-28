@@ -37,6 +37,7 @@ void main() {
   oColour = vec4(sqrt(clamp(c, 0., 1.)), float(code) / 255.);
   vec3 dx = dFdx(vP), dy = dFdy(vP), r = abs(vR); vec2 q, qx, qy; if (r.x > r.y * 1.1 && r.x > r.z * 1.1) { q = p.yz + 3.1; qx = dx.yz; qy = dy.yz; } else if (r.y > r.z * 1.1) { q = p.xz + 7.7; qx = dx.xz; qy = dy.xz; } else { q = p.yx; qx = dx.yx; qy = dy.yx; }
   float scale = vTag.z; vec4 st = texture(uTile, q / (.5 * scale)); vec2 d = (st.xy * 2. - 1.) * .08 * scale * fine; float det = qx.x * qy.y - qx.y * qy.x; vec2 off = abs(det) > 1e-9 ? vec2(d.x * qy.y - d.y * qy.x, qx.x * d.y - qx.y * d.x) / det : vec2(0.); float ol = length(off); off *= min(1., 35. / max(ol, 1e-3));
+  if (vTint0.w > .5 && st.a > (vTint0.w - 1.) * 1.02) discard; // coming into a hand, or leaving it
   oFacing = vec4(enoct(normalize(vN)) * .5 + .5, vTag.y, st.a); oMark = vec4((off + 127.) / 254., st.b, vTag.x / 255.);
 }`
 // Newsprint, the paper seller's board and the taxi's lamp, lettered once at the start.
@@ -79,12 +80,12 @@ export function cupboard(gl, made, bytes, book, texture, together) {
       const kinds = new Map(); groups = []; for (const t of all) { const p = parts[t.thing]; if (!p) throw new Error('No such thing: ' + t.thing); const shy = !!t.shy || t.at[11] > 11, k = t.thing + shy; let g = kinds.get(k); if (!g) kinds.set(k, g = { p, shy, list: [], wet: [0, 0], seen: [0, 0] }); g.list.push(t) }
       // in each kind: first what only the wet road shows, then what both it and the picture show, then what only the picture shows, then the rest
       const rank = t => t.idle ? t.wet ? 0 : 3 : t.wet ? 1 : 2; for (const g of kinds.values()) { g.list.sort((a, b) => rank(a) - rank(b)); const n = [0, 0, 0, 0]; for (const t of g.list) n[rank(t)]++; g.wet = [0, n[0] + n[1]]; g.seen = [n[0], n[1] + n[2]] }
-      let n = 0; for (const g of kinds.values()) { g.from = n; for (const t of g.list) { if (n >= MOST) break; const o = n++ * WIDE * 4, a = t.paint ? rgb(t.paint[0]) : [0, 0, 0], b = t.paint ? rgb(t.paint[1] ?? t.paint[0]) : [0, 0, 0]; data.set(t.at, o); data.set(a, o + 12); data.set(b, o + 16); data.set([t.id ?? 238, t.open ?? .7, t.brush ?? .6, t.check || 0], o + 20) } g.many = n - g.from; if (g.many) groups.push(g) }
+      let n = 0; for (const g of kinds.values()) { g.from = n; for (const t of g.list) { if (n >= MOST) break; const o = n++ * WIDE * 4, a = t.paint ? rgb(t.paint[0]) : [0, 0, 0], b = t.paint ? rgb(t.paint[1] ?? t.paint[0]) : [0, 0, 0]; data.set(t.at, o); data.set(a, o + 12); data[o + 15] = t.veil === undefined ? 0 : 1 + t.veil; data.set(b, o + 16); data.set([t.id ?? 238, t.open ?? .7, t.brush ?? .6, t.check || 0], o + 20) } g.many = n - g.from; if (g.many) groups.push(g) }
       if (n) { gl.bindTexture(gl.TEXTURE_2D, uSet); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDE, n, gl.RGBA, gl.FLOAT, data) }
     },
-    // which: 'seen' for whatever has to be painted again, 'wet' for whatever the wet road shows, 'lamp' for whatever throws a shadow by lamplight, 'sun' for everything
+    // which: 'seen' for whatever has to be painted again, 'wet' for whatever the wet road shows, 'lamp' for whatever throws a shadow by lamplight, 'room' for the same by the lamps indoors, which leaves out cars, 'sun' for everything
     draw(prog, u, which) {
-      const spans = []; for (const g of groups) { const [first, many] = which === 'seen' ? g.seen : which === 'wet' ? g.wet : which === 'lamp' && g.shy ? [0, 0] : [0, g.many]; const [i, c] = which === 'wet' || which === 'lamp' ? g.p.plain : [g.p.i, g.p.c]; if (many) spans.push([i, c, g.from + first, many]) }
+      const spans = []; for (const g of groups) { const [first, many] = which === 'seen' ? g.seen : which === 'wet' ? g.wet : which === 'lamp' && g.shy || which === 'room' && (g.shy || g.p.c > 6000) ? [0, 0] : [0, g.many]; const [i, c] = which === 'wet' || which === 'lamp' || which === 'room' ? g.p.plain : [g.p.i, g.p.c]; if (many) spans.push([i, c, g.from + first, many]) }
       if (spans.length) { prog.set({ ...u, uArt, uSet }); together(prog, shelf, spans) }
     }
   }

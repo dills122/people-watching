@@ -5,10 +5,11 @@ const clamp = (x, a = 0, b = 1) => min(b, max(a, x))
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], norm = a => { const l = hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l] }, along = (a, d, k) => [a[0] + d[0] * k, a[1] + d[1] * k, a[2] + d[2] * k]
 
+const SLACK = .035 ** 2 // no knee or elbow ever locks quite straight, or it would snap as it did
 // Two-bone reach: shoulder to hand or hip to foot, bending towards the pole. Also gives the axis the joint hinges on.
 export function reach(a, t, l1, l2, pole) {
   let d = sub(t, a), L = hypot(...d); const m = (l1 + l2) * .995; if (L > m) { t = along(a, d, m / L); d = sub(t, a); L = m }
-  const u = mul(d, 1 / L), c = clamp((l1 * l1 + L * L - l2 * l2) / (2 * L), -l1, l1), h = sqrt(max(0, l1 * l1 - c * c)), p = norm(sub(pole, mul(u, dot(pole, u)))), e = along(along(a, u, c), p, h)
+  const u = mul(d, 1 / L), c = clamp((l1 * l1 + L * L - l2 * l2) / (2 * L), -l1, l1), h = sqrt(max(0, l1 * l1 - c * c) + SLACK), p = norm(sub(pole, mul(u, dot(pole, u)))), e = along(along(a, u, c), p, h)
   return { e, t, n: cross(u, p), u: norm(sub(e, a)), f: norm(sub(t, e)) }
 }
 export const ARM = [.285, .25], LEG = [.425, .42], HS = 1.12
@@ -74,17 +75,17 @@ export function gait(at, steps, q, o = {}) {
   const s = q.s, v = min(1.35, at.pace / s), cy = cos(q.yaw), sy = sin(q.yaw), w2 = o.width ?? .072, [ox, oz] = o.aside || [0, 0]
   const local = (p, side) => { const x = p.x + ox + side * w2 * s * cos(p.yaw) - q.x, z = p.z + oz - side * w2 * s * sin(p.yaw) - q.z; return [(x * cy - z * sy) / s, (x * sy + z * cy) / s + BACK, (p.y - q.y) / s] }
   const foot = (F, side) => {
-    const a = local(F.a, side), b = local(F.b, side), far = hypot(F.b.x - F.a.x, F.b.z - F.a.z) / s, k = min(1, far / .5), climb = abs(F.b.y - F.a.y) > .05, stride0 = hypot(F.a.x - F.was.x, F.a.z - F.was.z) / s, strike = F.first || abs(F.a.y - F.was.y) > .05 ? 0 : -.32 * min(1, v) * min(1, stride0 / .5), push = F.last ? 0 : (climb ? .6 : .95) * min(1.1, v * .8 + .25) * k, f = F.f
+    const a = local(F.a, side), b = local(F.b, side), far = hypot(F.b.x - F.a.x, F.b.z - F.a.z) / s, k = min(1, far / .5), climb = abs(F.b.y - F.a.y) > .05, stride0 = hypot(F.a.x - F.was.x, F.a.z - F.was.z) / s, strike = F.first || abs(F.a.y - F.was.y) > .05 ? 0 : -.32 * min(1, v * v + .1) * min(1, stride0 / .5), push = F.last ? 0 : (climb ? .6 : .95 * min(1.1, v * .78 + .06)) * k, f = F.f
     const heel = (th, p) => [p[0], p[1] + HEEL[0] - HEEL[0] * cos(th) + HEEL[1] * sin(th), p[2] + HEEL[1] * cos(th) + HEEL[0] * sin(th)], ball = (th, p) => [p[0], p[1] + BALL[0] - BALL[0] * cos(th) + BALL[1] * sin(th), p[2] + .002 + BALL[1] * cos(th) + BALL[0] * sin(th)]
     if (f < .12) { const th = strike * (1 - soft(0, .12, f)); return { p: heel(th, a), th, toe: 0 } }
     if (f < ST) { const th = push * clamp((f - ST * .57) / (ST * .43)) ** 2.1; return { p: ball(th, a), th, toe: -th * .92 } }
-    const u = (f - ST) / (1 - ST), land = climb ? 0 : -.32 * min(1, v) * k, c0 = ball(push, a), c1 = heel(land, b), h = herm(0, 1, .3, .17, u), up = climb && F.b.y > F.a.y ? soft(0, .62, u) : climb ? soft(.3, 1, u) : u
-    return { p: [c0[0] + (c1[0] - c0[0]) * h, c0[1] + (c1[1] - c0[1]) * h, c0[2] + (c1[2] - c0[2]) * up + (climb ? .06 : .035 * k) * sin(Math.PI * u) ** 2], th: push * (1 - soft(0, .5, u)) + land * soft(.45, 1, u), toe: -push * .92 * (1 - soft(0, .35, u)) }
+    const u = (f - ST) / (1 - ST), land = climb ? 0 : -.32 * min(1, v * v + .1) * k, c0 = ball(push, a), c1 = heel(land, b), h = herm(0, 1, .3, .17, u), up = climb && F.b.y > F.a.y ? soft(0, .62, u) : climb ? soft(.05, 1, u) : u
+    return { p: [c0[0] + (c1[0] - c0[0]) * h, c0[1] + (c1[1] - c0[1]) * h, c0[2] + (c1[2] - c0[2]) * up + (climb ? .06 : (.012 + .022 * min(1, v * v)) * k) * sin(Math.PI * u) ** 2], th: push * (1 - soft(0, .5, u)) + land * soft(.45, 1, u), toe: -push * .92 * (1 - soft(0, .35, u)) }
   }
-  const l = foot(steps[0], 1), r = foot(steps[1], -1), w = Math.PI * (at.phase + ST), swing = (o.swing ?? 1) * (.02 + .145 * v), c = cos(w + .2), both = of => steps.reduce((n, F) => n + of(F) * sin(Math.PI * F.f) ** 2, 0), L = min(1.5, both(F => hypot(F.b.x - F.a.x, F.b.z - F.a.z)) / s), climb = min(1, both(F => abs(F.b.y - F.a.y)) / .16) // both feet count, each as far as it is into its stride, so nothing jumps when one lands
+  const l = foot(steps[0], 1), r = foot(steps[1], -1), w = Math.PI * (at.phase + ST), brisk = min(1, v * v), rolls = (o.roll ?? 1) * min(1, v * 1.6) * (1.45 - .45 * brisk), swing = (o.swing ?? 1) * (.012 + .16 * v * (.35 + .65 * brisk)), c = cos(w + .2), both = of => steps.reduce((n, F) => n + of(F) * sin(Math.PI * F.f) ** 2, 0), L = min(1.5, both(F => hypot(F.b.x - F.a.x, F.b.z - F.a.z)) / s), climb = min(1, both(F => abs(F.b.y - F.a.y)) / .16) // both feet count, each as far as it is into its stride, so nothing jumps when one lands
   const bob = -.017 * cos(2 * w - .8) * min(1.15, v), y0 = .953 - .018 * climb - .0135 * L * L * min(1, v), A = (o.fem ? .14 : .165) * (o.b || 1) + .05, up = c => .845 + .1 * swing + .24 * swing * max(0, -c) + .06 * swing * max(0, c)
   return {
-    pel: [.016 * sin(w) * min(1, v * 1.5), y0 + bob, 0], lean: .02 + .04 * v + .07 * climb + (o.lean || 0), pt: -.13 * v * c, twist: .11 * v * c, pr: .03 * v * sin(w), side: -.018 * sin(w) * min(1, v * 1.5),
+    pel: [.016 * sin(w) * rolls, y0 + bob, 0], lean: .008 + .046 * v * v + .07 * climb + (o.lean || 0), pt: -.13 * v * c, twist: .11 * v * c, pr: .03 * sin(w) * rolls, side: -.02 * sin(w) * rolls,
     fl: [l.p[0], l.p[2], l.p[1]], flp: l.th, tl: l.toe, fly: .1, fr: [r.p[0], r.p[2], r.p[1]], frp: r.th, tr: r.toe, fry: -.1, kl: [.06, .1, 1], kr: [-.06, .1, 1],
     hl: [A - .035 * max(0, -c), up(c), .05 - swing * c * 1.2], hr: [-A + .035 * max(0, c), up(-c), .05 + swing * c * 1.2], hp: .02 * cos(2 * w) * min(1, v), hy: .04 * c * min(1, v)
   }

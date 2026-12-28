@@ -7,7 +7,7 @@ export const scenes = [
     alt: 'A walled town square seen from the rooftops, with stalls, a fountain and a crowd of small busy figures.',
     times: [['Dawn', '06:15'], ['Morning market', '09:30'], ['Noon', '12:15'], ['Late sun', '16:30'], ['Firelight', '19:30'], ['The night watch', '03:00']],
     days: [
-      ['Saturday market', 'The whole town is out', 62, '09:28'], ['Windy morning', 'A gust brings an awning down', 59, '09:46'], ['Puppet show', 'A striped booth near the front', 59, '11:20'],
+      ['Saturday market', 'The whole town is out', 62, '09:28'], ['Windy morning', 'A gust brings an awning down', 59, '09:50'], ['Puppet show', 'A striped booth near the front', 59, '11:20'],
       ['The big wedding', 'And a market around it', 104, '09:28'], ['Rainy night', 'Everybody under the awnings', 102, '19:15'], ['Snowy Saturday', 'The market goes on', 111, '09:30'], ['Snow by firelight', 'Christmas evening', 141, '19:45']
     ]
   },
@@ -17,8 +17,8 @@ export const scenes = [
     alt: 'The back of a brick apartment block with some forty lit windows, a different household busy in each.',
     times: [['Early', '07:30'], ['Morning', '10:40'], ['After school', '15:30'], ['Supper time', '19:30'], ['Lamps going out', '22:15'], ['One window lit', '03:00']],
     days: [
-      ['Fourth of July', 'Fireworks over the roofs', 70, '21:00'], ['Summer storm', 'Watch the washing lines', 90, '19:20'], ['Autumn', 'Stan has views on leaves', 180, '16:30'],
-      ['First snow', 'Just as the lamps come on', 224, '18:30'], ['Deep snow', 'Stan digs a path', 227, '19:30'], ['Christmas Eve', 'A light in every window', 243, '19:00']
+      ['Fourth of July', 'Fireworks over the roofs', 70, '21:00'], ['Summer storm', 'Watch the washing lines', 90, '19:01'], ['Autumn', 'Stan has views on leaves', 180, '16:30'],
+      ['First snow', 'Just as the lamps come on', 224, '14:26'], ['Deep snow', 'Stan digs a path', 226, '17:20'], ['Christmas Eve', 'A light in every window', 243, '19:00']
     ]
   },
   {
@@ -37,7 +37,7 @@ export const scenes = [
     alt: 'The great square of Marrakech at night from a café roof, with rings of listeners, food stalls, lamps and smoke.',
     times: [['Dawn', '06:20'], ['Morning', '09:30'], ['Stalls going up', '16:15'], ['Dusk', '18:20'], ['The great hours', '20:30'], ['The watchman', '01:00']],
     days: [
-      ['First rain', 'Everyone runs for cover', 62, '17:46'], ['After the rain', 'The square turns into a mirror', 62, '18:22'], ['Rope walkers', 'Nine metres up, against the sky', 65, '17:49'],
+      ['First rain', 'Everyone runs for cover', 62, '17:48'], ['After the rain', 'The square turns into a mirror', 62, '18:22'], ['Rope walkers', 'Nine metres up, against the sky', 65, '17:49'],
       ['Dust wind', 'The air turns the colour of the walls', 82, '12:30'], ['Cold night', 'Out come the blankets', 97, '21:00'], ['The wedding', 'Drums, lanterns and somebody riding', 133, '20:24']
     ]
   },
@@ -47,7 +47,7 @@ export const scenes = [
     alt: 'A stainless-steel diner under an elevated railway at night, its windows bright and full of people.',
     times: [['Four in the morning', '04:00'], ['Breakfast', '07:20'], ['Lunch', '12:30'], ['Low sun', '16:00'], ['Supper', '19:10'], ['Late', '23:30']],
     days: [
-      ['Power cut', 'Out come the candles', 59, '23:47'], ['A dance', 'Two people by the coat rail', 75, '19:42'], ['Snowy evening', 'It settles on the sign', 99, '18:40'],
+      ['Power cut', 'Out come the candles', 59, '23:48'], ['A dance', 'Two people by the coat rail', 75, '19:42'], ['Snowy evening', 'It settles on the sign', 99, '18:40'],
       ['Snowed in', 'Nobody can get home', 99, '01:30'], ['Christmas lights', 'Strung along the front', 103, '18:40'], ['July', 'The jackets come off', 310, '13:20']
     ]
   },

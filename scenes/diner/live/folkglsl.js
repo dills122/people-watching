@@ -81,5 +81,6 @@ void main() {
   vec3 r = abs(vR); vec2 q, qx, qy; if (r.x > r.y * 1.1 && r.x > r.z * 1.1) { q = p.zy + 3.1; qx = dx.zy; qy = dy.zy; } else if (r.y > r.z * 1.25) { q = p.xz + 7.7; qx = dx.xz; qy = dy.xz; } else { q = p.xy; qx = dx.xy; qy = dy.xy; }
   if (vX > .5 && kind == ${KIND.TRUNK}) { float cs = .72, sn = p.x > 0. ? .69 : -.69; mat2 R = mat2(cs, sn, -sn, cs); q = R * q; qx = R * qx; qy = R * qy; }
   vec4 st = texture(uTile, q / (.5 * scale)); vec2 d = (st.xy * 2. - 1.) * .08 * scale * fine; float det = qx.x * qy.y - qx.y * qy.x; vec2 off = abs(det) > 1e-9 ? vec2(d.x * qy.y - d.y * qy.x, qx.x * d.y - qx.y * d.x) / det : vec2(0.); float ol = length(off); off *= min(1., 35. / max(ol, 1e-3));
+  if (s0.x > .5 && .3 * st.a + .7 * (kind == ${KIND.HAT} ? .9 : clamp((1.5 - p.y) / 1.3, 0., .85)) > (s0.x - 1.) * 1.01) discard; // a coat on its way on or off: it goes on stroke by stroke, from the shoulders down, and the hat last
   oFacing = vec4(enoct(normalize(n)) * .5 + .5, s0.y, st.a); oMark = vec4((off + 127.) / 254., st.b, float(vT.w + 1) / 255.);
 }`

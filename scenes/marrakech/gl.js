@@ -113,8 +113,8 @@ void main() {
     if (kind > 6.5) { // a lamp seen in wet ground: a long broken smear
       float n = lattice(vec2(p.x / 17. + t1.x, p.y / 2.6 - t1.y)).x, w = abs(q.x + .3 * n * (.4 + c.y)), mid = exp(-pow((c.y - .42) / .3, 2.)), a = ss(1., .1, w) * mid * ss(-.75, .5, n + .55 * mid) * t2.a; o = vec4(mix(vec3(.98, .66, .26), vec3(1., .93, .72), ss(.5, .0, w) * mid) * a, a); return; }
     if (kind < 3.5) { // lamp: paper left white in the middle, a warm ring where the wash ran
-      float n = .1 * lattice(p / 9. + t1.x).x; r += n * r; float mid = exp(-r * r * mix(15., 70., t1.y)), ring = ss(.0, .2, r) * ss(1., .3, r);
-      float a = clamp(mid, 0., 1.) * t2.a; vec3 col = mix(vec3(.99, .74, .34), vec3(1., .965, .87), ss(.35, .85, mid)); float a2 = mix(ring * .3 + .08 * ss(1., .5, r), .62 * exp(-r * r * 6.) * ss(1., .7, r) + .06 * ss(1., .5, r), t1.y) * t2.a; float al = a + (1. - a) * a2;
+      if (t1.z > .001) r *= .62; float n = .1 * lattice(p / 9. + t1.x).x; r += n * r; float mid = exp(-r * r * mix(15., 70., t1.y)), ring = ss(.0, .2, r) * ss(1., .3, r);
+      float a = clamp(mid, 0., 1.) * t2.a; vec3 col = mix(vec3(.99, .74, .34), vec3(1., .965, .87), ss(.35, .85, mid)); float a2 = mix(ring * .3 + .08 * ss(1., .5, r), .62 * exp(-r * r * 6.) * ss(1., .7, r) + .06 * ss(1., .5, r), t1.y) * t2.a; if (t1.z > .001) a2 *= t1.z * ss(.6, .45, r); else if (t1.z < -.001) { a2 = 1. - (1. - a2) / (1. + a2 * t1.z); a = 0.; } float al = a + (1. - a) * a2;
       o = vec4(col * a + vec3(.965, .6, .24) * a2 * (1. - a), al); return; }
     if (kind < 4.5) { // smoke: pigment lifted off with a damp brush
       if (r > 1.75) discard; float n = (textureLod(uPuff, (p / vec2(34., 30.) + t1.xy) / 32., 0.).r * 2. - 1.) * .9 + .35 * (textureLod(uPuff, (p / 11. + t1.yx) / 32., 0.).g * 2. - 1.); float a = ss(1., .0, r + n * .55) * t2.a; o = vec4(t2.rgb * a, a); return; }

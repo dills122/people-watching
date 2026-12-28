@@ -4,11 +4,10 @@ import { CAM, FL, FOUNTAIN, HZ, pr, solids, stallSolids } from './place.js'
 import * as GLSL from './shaders.js'
 import { cast, lamps, things, weather } from './world.js'
 
-const UNIT = 22, MAXQ = 4096, STRIDE = 24 // floats per sprite: 16 + 8 whole numbers for colours
-const SIDES = [18, 52, 90, -38, -90]
+const UNIT = 22, MAXQ = 4096, STRIDE = 32 // floats per sprite: 16, 8 whole numbers for colours, and 8 for a second picture laid over the first
 const pack = c => (parseInt(c.slice(1), 16)) >>> 0
-// Which painted side shows someone heading `face` degrees (0 to our right, 90 towards us), and whether to mirror it.
-export function sideOf(face) { let a = ((face % 360) + 540) % 360 - 180, flip = 1; if (Math.abs(a) > 90) { a = (a > 0 ? 180 : -180) - a; flip = -1 } let best = 0; for (let i = 1; i < 5; i++) if (Math.abs(SIDES[i] - a) < Math.abs(SIDES[best] - a)) best = i; return [best, flip] }
+// The eight ways somebody can be turned, from right round to right again: which painted side shows it, and whether mirrored.
+const ROUND = [[0, 1], [1, 1], [2, 1], [1, -1], [0, -1], [3, -1], [4, 1], [3, 1]], INSTEAD = [0, 0, 1, 0, 3], NOTHING = [0, 0, 0, 0, 0, 0]
 
 export async function mount(canvas, signal, { asset }) {
   const get = async name => { const r = await fetch(asset(name), { signal }); if (!r.ok) throw new Error('Missing ' + name); return r }
@@ -32,7 +31,7 @@ export async function mount(canvas, signal, { asset }) {
   const target = (w, h, format, depth) => { const t = texture(); gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h); const f = gl.createFramebuffer(); trash.frames.push(f); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); let r = null; if (depth) { r = gl.createRenderbuffer(); trash.renders.push(r); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, r) } return { t, f, r, w, h } }
   const vao = (buffer, fields, stride, divisor, a = gl.createVertexArray(), at = 0) => { if (!trash.arrays.includes(a)) trash.arrays.push(a); gl.bindVertexArray(a); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); fields.forEach(([n, whole], i) => { if (n > 0) { gl.enableVertexAttribArray(i); whole ? gl.vertexAttribIPointer(i, n, gl.UNSIGNED_INT, stride, at) : gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride, at); if (divisor) gl.vertexAttribDivisor(i, 1) } at += Math.abs(n) * 4 }); return a }
   const store = (data, use = gl.STATIC_DRAW) => { const b = gl.createBuffer(); trash.buffers.push(b); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, use); return b }
-  const P = { shape: program(GLSL.SHAPE, ['aP', 'aN']), depth: program(GLSL.DEPTH, ['aP']), reach: program(GLSL.REACH), pool: program(GLSL.POOL), cast: program(GLSL.CAST, ['aA', 'aR', 'aO', 'aF', 'aC', 'aD']), touch: program(GLSL.TOUCH, ['aA']), lie: program(GLSL.LIE), town: program(GLSL.TOWNS), sprite: program(GLSL.SPRITES, ['aA', 'aR', 'aO', 'aF', 'aC', 'aD']), soft: program(GLSL.SOFT, ['aA', 'aB', 'aC']), varnish: program(GLSL.VARNISH) }
+  const P = { shape: program(GLSL.SHAPE, ['aP', 'aN']), depth: program(GLSL.DEPTH, ['aP']), reach: program(GLSL.REACH), pool: program(GLSL.POOL), cast: program(GLSL.CAST, ['aA', 'aR', 'aO', 'aF', 'aC', 'aD', 'aG', 'aI']), touch: program(GLSL.TOUCH, ['aA']), lie: program(GLSL.LIE), town: program(GLSL.TOWNS), sprite: program(GLSL.SPRITES, ['aA', 'aR', 'aO', 'aF', 'aC', 'aD', 'aG', 'aI']), soft: program(GLSL.SOFT, ['aA', 'aB', 'aC']), varnish: program(GLSL.VARNISH) }
   Object.values(P).forEach(check)
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
   const T = { uLand: image(land, { mips: 3, format: gl.RGB8 }), uMarks: image(marks, { format: gl.RGB8 }), uP0: image(p0, { mips: 3, format: gl.RGB8 }), uP1: image(p1, { mips: 3, format: gl.RGB8 }), uP2: image(p2, { mips: 3, format: gl.RGB8 }), uThing: image(thing, { mips: 4 }), uFinish: image(finish, { mips: 2, format: gl.R8 }), uClouds: image(sky, { mips: 4, format: gl.RGB8, wrap: gl.REPEAT }) }
@@ -40,7 +39,7 @@ export async function mount(canvas, signal, { asset }) {
   T.uShape = shape.t; T.uReachT = reach.t; T.uCast = figures.t; T.uPool = pool.t; T.uGround = ground.t
   const S = 2048, shadowT = texture(); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, S, S); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL); const shadowF = gl.createFramebuffer(); trash.frames.push(shadowF); gl.bindFramebuffer(gl.FRAMEBUFFER, shadowF); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowT, 0); gl.drawBuffers([gl.NONE]); T.uShadow = shadowT
   const town = solids(), seenV = vao(store(town.seen), [[3], [3], [-1]], 28), castV = vao(store(town.casts), [[3], [-4]], 28), stallB = store(new Float32Array(1), gl.DYNAMIC_DRAW), stallV = vao(stallB, [[3], [-4]], 28), empty = gl.createVertexArray(); trash.arrays.push(empty)
-  const sprites = new Float32Array(MAXQ * STRIDE), whole = new Uint32Array(sprites.buffer), spriteB = store(sprites.byteLength, gl.DYNAMIC_DRAW), SPRITE = [[4], [4], [4], [4], [4, 1], [4, 1]], spriteV = vao(spriteB, SPRITE, STRIDE * 4, 1), standV = vao(spriteB, SPRITE, STRIDE * 4, 1)
+  const sprites = new Float32Array(MAXQ * STRIDE), whole = new Uint32Array(sprites.buffer), spriteB = store(sprites.byteLength, gl.DYNAMIC_DRAW), SPRITE = [[4], [4], [4], [4], [4, 1], [4, 1], [4], [4]], spriteV = vao(spriteB, SPRITE, STRIDE * 4, 1), standV = vao(spriteB, SPRITE, STRIDE * 4, 1)
   const touches = new Float32Array(1200 * 4), touchB = store(touches.byteLength, gl.DYNAMIC_DRAW), touchV = vao(touchB, [[4]], 16, 1), softs = new Float32Array(1600 * 10), softB = store(softs.byteLength, gl.DYNAMIC_DRAW), softV = vao(softB, [[4], [4], [2]], 40, 1)
   // ---- every uniform the shaders share, by name
   const U = { uPeople: peopleJ.size, uThings: thingsJ.size, uLit: new Float32Array(48), uLamp: new Float32Array(160), uLampC: new Float32Array(160), uLamps: 0, uOwn: 0 }
@@ -68,31 +67,58 @@ export async function mount(canvas, signal, { asset }) {
 
   // ---- sprites
   let n = 0, tn = 0, sn = 0
-  const NONE = [0, 0, 0, 0, 0, 0]
+  const NONE = NOTHING
   function quad(c, x, y, s, rot, Z, mode, flip, ground, wide, shade, cols = NONE) {
     if (n >= MAXQ) return; const i = n++ * STRIDE; sprites[i] = x; sprites[i + 1] = y; sprites[i + 2] = s; sprites[i + 3] = rot; sprites[i + 4] = c[0]; sprites[i + 5] = c[1]; sprites[i + 6] = c[2]; sprites[i + 7] = c[3]; sprites[i + 8] = c[4]; sprites[i + 9] = c[5]; sprites[i + 10] = Z; sprites[i + 11] = mode; sprites[i + 12] = flip; sprites[i + 13] = ground; sprites[i + 14] = wide; sprites[i + 15] = shade
-    for (let k = 0; k < 6; k++) whole[i + 16 + k] = cols[k]
+    for (let k = 0; k < 6; k++) whole[i + 16 + k] = cols[k]; sprites[i + 31] = 0
   }
+  // Lays a second picture over the one just put down: m is how far it has taken its place.
+  const over = (c, flip, m) => { if (m < 0.01) return; const i = (n - 1) * STRIDE + 24; sprites[i] = c[0]; sprites[i + 1] = c[1]; sprites[i + 2] = c[2]; sprites[i + 3] = c[3]; sprites[i + 4] = c[4]; sprites[i + 5] = c[5]; sprites[i + 6] = flip; sprites[i + 7] = m }
   const touch = (x, y, rx, ry) => { if (tn < 1200) { const i = tn++ * 4; touches[i] = x; touches[i + 1] = y; touches[i + 2] = rx; touches[i + 3] = ry } }
   // hard: 0 is a glow added to what is there; from there up to 1 the edge gets crisper.
   const soft = (x, y, rx, ry, Z, c, a, hard = 0.3) => { if (sn < 1600) { const i = sn++ * 10; softs[i] = x; softs[i + 1] = y; softs[i + 2] = rx; softs[i + 3] = ry; softs[i + 4] = c[0]; softs[i + 5] = c[1]; softs[i + 6] = c[2]; softs[i + 7] = a; softs[i + 8] = Z; softs[i + 9] = hard } }
   const looks = new Map(), paint = look => { let c = looks.get(look); if (!c) looks.set(look, c = look.map(pack)); return c }
-  function person(p) {
-    const Z = p.y, m = FL / Z, k = p.size ?? 1, s = m * 0.25 / UNIT * k, [x, y0] = pr(p.x, 0, Z), up = p.up ?? 0, y = y0 - up * m, e = peopleJ.index[p.pose]; if (!e) throw new Error('No pose ' + p.pose)
-    let [v, flip] = sideOf(p.face); if (e.v[v] < 0) v = [0, 0, 1, 0, 3][v]; if (e.v[v] < 0) v = 0
-    const f = e.cyc ? Math.floor((((p.phase ?? 0) % 1) + 1) % 1 * e.n) : Math.round((p.phase ?? 0) * (e.n - 1)), c = peopleJ.cells[e.v[v] + f], w = p.wide ?? 1, U1 = UNIT * s
-    const [hv, hf] = p.look !== undefined ? sideOf(p.look) : [v, flip], hk = p.head ?? 1, hx = x + c[6] * U1 * flip * w, hy = y + c[7] * U1, away = v > 2
-    if (!p.nocast) touch(x, y, m * 0.42 * k, m * 0.42 * k * CAM / Z * 1.1)
-    const props = (p.props ?? []), hang = q => { const g = peopleJ.index['prop.' + q.n + (q.n === 'cape' && away ? 'back' : '')]; if (!g) throw new Error('No prop ' + q.n); const spot = q.at === 'R' ? [c[9], c[10]] : q.at === 'L' ? [c[11], c[12]] : q.at === 'crown' ? [c[6], c[7] - 1.3 * hk] : q.at === 'neck' ? [c[6], c[7]] : [0, q.y ?? 0], px = x + (spot[0] + (q.dx ?? 0)) * U1 * flip * w, py = y + (spot[1] + (q.dy ?? 0)) * U1; quad(peopleJ.cells[g.v[0]], px, py, s * (q.k ?? 1), (q.rot ?? 0) * flip, Z, 1, flip, up + (y - py) / m, 1, 1, paint(q.c)) }
-    const behind = q => q.side === 'mid' ? false : q.side === 'back' ? !away : away
-    for (const q of props) if (behind(q)) hang(q)
-    quad(c, x, y, s, 0, Z, 1, flip, up, w, 1, paint(p.cols))
-    if (p.hat) { const h = peopleJ.index['head.' + p.hat]; if (!h) throw new Error('No head ' + p.hat); quad(peopleJ.cells[h.v[hv]], hx, hy, s * hk, (c[8] + (p.nod ?? 0)) * flip, Z, 1, hf, up + (y - hy) / m, 1, 1, paint(p.hcols)) }
-    for (const q of props) if (!behind(q)) hang(q)
+  // One picture of a pose: [cell, mirrored or not], seen from side r, at frame f.
+  const seen = (e, r, f) => { let [v, flip] = ROUND[((r % 8) + 8) % 8]; if (e.v[v] < 0) v = INSTEAD[v]; if (e.v[v] < 0) v = 0; return [peopleJ.cells[e.v[v] + f], flip] }
+  const HEADS = {}, HELD = {} // found once by name
+  const poseOf = name => { const e = peopleJ.index[name]; if (!e) throw new Error('No pose ' + name); return e }, at = (e, phase) => e.cyc ? (((phase ?? 0) % 1) + 1) % 1 * e.n : clamp01(phase ?? 0) * (e.n - 1), near = (e, f) => e.cyc ? Math.round(f) % e.n : Math.round(f)
+  const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v, sharp = f => { f = clamp01((f - 0.5) * 1.35 + 0.5); return f * f * (3 - 2 * f) }
+  // Z0: as if they stood at this depth. a: how solid they are, both only while people pass each other (see `crossings`).
+  function person(p, Z0 = p.y, a0 = 1) {
+    const Z = p.y, mode = 1 + 0.4 * (1 - a0), own = Z0 === Z ? 1 : 10 + Z - Z0, m = FL / Z, k = p.size ?? 1, s = m * 0.25 / UNIT * k, [x, y0] = pr(p.x, 0, Z), up = p.up ?? 0, y = y0 - up * m, e = poseOf(p.pose), f = at(e, p.phase), w = p.wide ?? 1, U1 = UNIT * s, ring = p.ring ?? 0, r0 = Math.floor(ring + 0.001), turn = ring - r0
+    // At most two pictures at once: from pose to pose, or from side to side, or from step to step.
+    let A, B = null, u = 0, next = null; if (p.was && p.was.k > 0.01) { const o = poseOf(p.was.pose), r = Math.round(ring); A = seen(e, r, near(e, f)); B = seen(o, r, near(o, at(o, p.was.phase))); u = p.was.k } else if (turn > 0.02) { const i = Math.floor(f + 1e-6), v = f - i, j = e.cyc ? (i + 1) % e.n : Math.min(e.n - 1, i + 1); A = seen(e, r0, near(e, f)); B = seen(e, r0 + 1, near(e, f)); u = turn; if (e.n > 1 && v > 0.02) next = [seen(e, r0, i % e.n), seen(e, r0, j), seen(e, r0 + 1, i % e.n), seen(e, r0 + 1, j), sharp(v)] } else { const i = Math.floor(f + 1e-6), v = f - i; A = seen(e, r0, i % e.n); if (e.n > 1 && v > 0.02) { B = seen(e, r0, e.cyc ? (i + 1) % e.n : Math.min(e.n - 1, i + 1)); u = sharp(v) } }
+    if (next) { if (next[4] < 0.01) next = null; else if (next[4] > 0.99) { A = next[1]; B = next[3]; next = null } } else if (B && u < 0.01) { B = null; u = 0 } else if (B && u > 0.99) { A = B; B = null; u = 0 }
+    const [c, flip] = A, [d, turned] = B ?? A, mix = (a, b, i, sx, u) => a[0][i] * (sx ? a[1] : 1) * (1 - u) + b[0][i] * (sx ? b[1] : 1) * u, two = (i, sx = 1) => next ? mix(next[0], next[1], i, sx, next[4]) * (1 - u) + mix(next[2], next[3], i, sx, next[4]) * u : mix(A, B ?? A, i, sx, u), h8 = p.head8 ?? ring, hr = Math.floor(h8 + 0.001), hu = h8 - hr, hk = p.head ?? 1, hx = x + two(6) * U1 * w, hy = y + two(7, 0) * U1, side = ((Math.round(ring) % 8) + 8) % 8, main = u > 0.5 ? turned : flip
+    if (!p.nocast && a0 === 1) touch(x, y, m * 0.42 * k, m * 0.42 * k * CAM / Z * 1.1)
+    // What they hold. A thing that has just been picked up comes from in front of them; one that is put down goes back there.
+    const props = (p.props ?? []), hang = (q, a1 = 1) => { const cape = q.n === 'cape', g = HELD[q.n] ??= peopleJ.index['prop.' + q.n]; if (!g) throw new Error('No prop ' + q.n); let X, Y, a = 1; if (q.at === 'R') { X = two(9); Y = two(10, 0) } else if (q.at === 'L') { X = two(11); Y = two(12, 0) } else if (q.at === 'crown') { X = two(6); Y = two(7, 0) - 1.3 * hk } else if (q.at === 'neck') { X = two(6); Y = two(7, 0) } else { X = 0; Y = q.y ?? 0 } X += (q.dx ?? 0) * (flip * (1 - u) + turned * u); Y += q.dy ?? 0
+      if (q.go !== undefined) { const v = clamp01(q.go), t = v * v * (3 - 2 * v), F = [1.5, 1.1, 0, -1.1, -1.5, -1.1, 0, 1.1][side]; X = F + (X - F) * t; Y = -3.3 + (Y + 3.3) * t - 0.5 * Math.sin(t * Math.PI); a = clamp01(v * 3.2) } if (q.fade !== undefined) a = clamp01(q.fade)
+      if (q.lift !== undefined) { const v = clamp01(q.lift), t = v * v * (3 - 2 * v), c0 = peopleJ.cells[g.v[0]], beside = p.id.length % 2 ? 1.7 : -1.7; X = beside + (X - beside) * t; const low = -(c0[3] - c0[5]) / UNIT * (q.k ?? 1) + 0.1; Y = low + (Y - low) * t } // on the ground beside them, or on its way there
+      const px = x + X * U1 * w, py = y + Y * U1, cell = r => peopleJ.cells[(cape && ((r % 8) + 8) % 8 > 4 ? peopleJ.index['prop.capeback'] : g).v[0]], from = ROUND[((r0 % 8) + 8) % 8][1], to = ROUND[(((r0 + 1) % 8) + 8) % 8][1], turns = turn > 0.02 && !p.was, one = turns ? from : main
+      a *= a1; quad(turns ? cell(r0) : cell(side), px, py, s * (q.k ?? 1), (q.rot ?? 0) * one, Z0, 1 + 0.4 * (1 - a0 * a), one, up + (y - py) / m, 1, own, paint(q.c)); if (turns && (from !== to || cape)) over(cell(r0 + 1), to, turn) }
+    // Whether it hangs before or behind them changes little by little as they turn.
+    const far = (q, r) => q.side === 'mid' ? 0 : (((r % 8) + 8) % 8 > 4) === (q.side === 'back') ? 0 : 1, back = q => q.lift < 0.9 ? 0 : p.was || turn <= 0.02 ? far(q, Math.round(ring)) : far(q, r0) * (1 - turn) + far(q, r0 + 1) * turn
+    for (const q of props) if (back(q) > 0) hang(q)
+    // Somebody who turns as they go does both: each side takes its own step, the new one comes in over the old, and then the old one goes.
+    if (next) { const [a, b, c2, d2, v] = next, pose = (q, r, k) => { if (k > 0.02) { quad(q[0], x, y, s, 0, Z0, 1 + 0.4 * (1 - a0 * k), q[1], up, w, own, paint(p.cols)); over(r[0], r[1], v) } }; pose(a, b, Math.min(1, 2 - 2 * u)); pose(c2, d2, Math.min(1, 2 * u)) } else { quad(c, x, y, s, 0, Z0, mode, flip, up, w, own, paint(p.cols)); if (B) over(d, turned, u) }
+    if (p.hat) { const h = HEADS[p.hat] ??= peopleJ.index['head.' + p.hat]; if (!h) throw new Error('No head ' + p.hat); const [hc, hf] = seen(h, hr, 0); quad(hc, hx, hy, s * hk, two(8) + (p.nod ?? 0) * main, Z0, mode, hf, up + (y - hy) / m, 1, own, paint(p.hcols)); if (hu > 0.02) { const [hd, hg] = seen(h, hr + 1, 0); over(hd, hg, hu) } }
+    for (const q of props) { const v = back(q); if (v < 1) hang(q, 1 - v) }
+  }
+  // Where one person goes in front of another just as they pass, the nearer takes the other's place over a quarter of a second:
+  // whoever is further off is drawn once more over the nearer one, more and more until they change places, then the other way about.
+  // How deep in the picture somebody is drawn. Whoever comes out from below our own roof is behind it, not in front; and the
+  // fountain has eight sides, so that one may stand further off than its foremost edge and still be before it.
+  const brim = FL * CAM / (thingsJ.things.fountain[7] - HZ), deep = p => { if (p.x < -2.5 && p.y < 18.6) return 18.6; const dx = p.x - FOUNTAIN[0]; return p.y > brim - 0.1 && p.y < FOUNTAIN[1] && Math.abs(dx) < 3.05 && p.y < FOUNTAIN[1] + 0.12 - Math.sqrt(Math.max(0, 5.3 - dx * dx)) ? brim - 0.1 : p.y }
+  const NEAR = 0.13, again = new Map()
+  function crossings(all) {
+    again.clear()
+    for (let i = 0; i < all.length; i++) { const [Z, fn, F] = all[i]; if (fn !== person || F.fore) continue
+      for (let j = i + 1; j < all.length && Z - all[j][0] < NEAR; j++) { const [z, fm, N] = all[j]; if (fm !== person || N.fore || Math.abs(F.x - N.x) > 0.95) continue; const move = Math.min(1, 7 * Math.max(F.walking ? F.ease ?? 1 : 0, N.walking ? N.ease ?? 1 : 0)) * Math.min(1, (0.95 - Math.abs(F.x - N.x)) * 5), a = 0.5 * (1 - (Z - z) / NEAR) * move; if (a < 0.01) continue; const l = again.get(j); l ? l.push([F, a]) : again.set(j, [[F, a]]) } }
   }
   // Part of a painted piece: grown up from its foot (grow 0..1) or unrolled from the left (wipe 0..1).
   const part = (c, q) => { const g = q.grow ?? 1, w = q.wipe ?? 1; if (g >= 1 && w >= 1) return c; const h = c[3] * g, y = c[3] - h, W = c[2] * w; return c.length > 7 ? [c[0], c[1] + y, W, h, c[4], c[5] + y / 2, c[6], c[7]] : [c[0], c[1] + y, W, h, c[4], c[5] - y, c[6]] }
-  const looseThing = (q) => { let c = thingsJ.things[q.n]; if (!c) throw new Error('No thing ' + q.n); if (q.tall !== undefined && c.length < 8) return sailThing(q, c); if (c.length > 7) return q.whole ? movedThing(q, c) : fixedThing(q); c = part(c, q); let x, y, s, Z; if (q.px !== undefined) { x = q.px; y = q.py; s = q.s; Z = q.Z } else { [x, y] = pr(q.x, q.up ?? 0, q.y); Z = q.y; s = FL / Z / 160 * (q.size ?? 1); if (q.shade !== 0) touch(x, pr(q.x, 0, q.y)[1], FL / Z * (q.foot ?? 0.7), FL / Z * (q.foot ?? 0.7) * CAM / Z * 0.9) } if (q.squat < 1) return quad(c, x, y, s * q.squat, q.rot ?? 0, Z, 0, 1, q.up ?? 0, 1 / q.squat, 1); quad(c, x, y, s, q.rot ?? 0, Z, q.fade < 1 ? 0.02 + 0.4 * Math.max(0, q.fade) : 0, q.flip ?? 1, q.up ?? 0, 1, q.shade ?? 1) }
+  const looseThing = (q) => { let c = thingsJ.things[q.n]; if (!c) throw new Error('No thing ' + q.n); if (q.tall !== undefined && c.length < 8) return sailThing(q, c); if (c.length > 7) return q.whole ? movedThing(q, c) : fixedThing(q); c = part(c, q); let x, y, s, Z; if (q.aside !== undefined) { const r = q.aside >= 0 ? 1 : -1, a = Math.abs(q.aside); quad(c, q.px, q.py, q.s, (q.rot ?? 0) * r, q.Z, 0, r, 0, 0.4 + 0.6 * a, 0); if (a < 0.5) over(c, -r, 0.5 - a); return } if (q.px !== undefined) { x = q.px; y = q.py; s = q.s; Z = q.Z } else { [x, y] = pr(q.x, q.up ?? 0, q.y); Z = q.y; s = FL / Z / 160 * (q.size ?? 1); if (q.shade !== 0) touch(x, pr(q.x, 0, q.y)[1], FL / Z * (q.foot ?? 0.7), FL / Z * (q.foot ?? 0.7) * CAM / Z * 0.9) } if (q.squat < 1) return quad(c, x, y, s * q.squat, q.rot ?? 0, Z, 0, 1, q.up ?? 0, 1 / q.squat, 1); quad(c, x, y, s, q.rot ?? 0, Z, q.fade < 1 ? 0.02 + 0.4 * Math.max(0, q.fade) : 0, q.flip ?? 1, q.up ?? 0, 1, q.shade ?? 1) }
   // Something painted for one spot, standing somewhere else for now.
   // A sail over a table is let down from its upper edge.
   const sailThing = (q, c) => { const [x, y] = pr(q.x, 0, q.y), s = FL / q.y / 160 * (q.size ?? 1), v = Math.max(0.02, q.tall); quad(c, x, y - c[5] * s * (1 - v), s * v, 0, q.y, 0, 1, 0, 1 / v, 1) }
@@ -100,21 +126,26 @@ export async function mount(canvas, signal, { asset }) {
   // tall: squeezed or drawn out from its upper edge, as an awning is.
   const fixedThing = q => { const c = part(thingsJ.things[q.n], q), y1 = c[7], flat = q.flat, Z = flat ? 80 : q.Z ?? FL * CAM / (y1 - HZ), m = FL / Z, v = q.tall ?? 1; quad([c[0], c[1], c[2], c[3], 0, 0], c[4] + (q.dx ?? 0), c[5] + (q.dy ?? 0), 0.5 * v, q.rot ?? 0, Z, (flat || q.lies ? 2 + (q.fade < 1 ? 0.4 * (1 - Math.max(0, q.fade)) : 0) : q.fade < 1 ? 0.02 + 0.4 * Math.max(0, q.fade) : 0), 1, flat || q.lies ? 0 : (y1 - c[5]) / m, 1 / v, q.shade ?? 0) }
 
-  // Which step of an animal's walk to show follows from how far it has come, like everybody's.
-  const step = (p, metres, k) => Math.floor((((p.walked ?? 0) / metres + (p.gait ?? 0)) % 1 + 1) % 1 * k)
+  // Which step of an animal's walk to show follows from how far it has come, like everybody's. One step runs into the next, and
+  // so does walking into standing. A beast that turns gets narrow, and wide again the other way about.
+  const step = (p, metres, k) => ((((p.walked ?? 0) / metres + (p.gait ?? 0)) % 1 + 1) % 1) * k
   function creature(p) {
-    const right = Math.cos(p.face * Math.PI / 180) >= 0 ? 1 : -1, still = p.trot === undefined ? p.still || !p.walking : !p.trot, b = p.beast, o = { x: p.x, y: p.y, flip: right, size: p.size ?? 1, foot: 0.4, up: p.up ?? 0 }, all = thingsJ.things
+    const a = p.aside ?? (Math.cos(p.face * Math.PI / 180) >= 0 ? 1 : -1), right = a >= 0 ? 1 : -1, thin = 0.34 + 0.66 * Math.min(1, Math.abs(a) * 1.05), moving = p.trot === undefined ? !p.still && !!p.walking : p.trot, b = p.beast, all = thingsJ.things, m = FL / p.y, since = p.since ?? 9
+    const show = (stand, walk, foot, other) => { const [n0, f, k] = walk, i = Math.floor(f) % k, v = f - Math.floor(f), W0 = all[`${n0}.${i}`], W1 = all[`${n0}.${(i + 1) % k}`], S0 = all[stand], [x, y] = pr(p.x, p.up ?? 0, p.y), bow = other ? p.peck ?? 0 : 0; touch(x, pr(p.x, 0, p.y)[1], m * foot * thin, m * foot * CAM / p.y * 0.9)
+      let A = moving ? W0 : S0, B = moving ? W1 : other ? all[other] : S0, u = moving ? sharp(v) : bow; if (since < 0.3 && W0 !== S0) { const W = v > 0.5 ? W1 : W0; A = moving ? W : S0; B = moving ? S0 : W; u = 1 - since / 0.3; u = u * u * (3 - 2 * u) }
+      quad(A, x, y, m / 160 * (p.size ?? 1), 0, p.y, 0, right, p.up ?? 0, thin, 1); if (Math.abs(a) < 0.45) over(A, -right, 0.5 - Math.abs(a) / 0.9); else if (u > 0.02) over(B, right, u) }
     if (b === 'cart') { // the far wheel, the cart, the near wheel; both turn by as much ground as they cover
       const flip = Math.cos(p.track * Math.PI / 180) > 0.1 ? -1 : 1, X = p.x + 0.3 * flip, c = all.cart, mid = c[4] + c[2] / 4, k = FL * CAM / (c[7] - HZ) / p.y, [px, py] = pr(X, 0, p.y), wheel = (x, y, r) => quad(all.spokes, px + (x - mid) * k * flip, py + (y - c[7]) * k, r * k / 80, -flip * (p.walked ?? 0) / (r / 21.97), p.y, 0, flip, (c[7] - y) * k * p.y / FL, 1, 1)
       wheel(1398.1, 390.2, 10.4); looseThing({ n: p.load && p.load !== 'sacks' ? 'cart.' + p.load : 'cart', whole: 1, mid, x: X, y: p.y, flip, foot: 1.5 }); return wheel(1436.5, 392.7, 13.4) }
-    if (b === 'handcart') { looseThing({ ...o, n: b, flip: -right, foot: 0.8 }); const [px, py] = pr(p.x, 0, p.y), m = FL / p.y; return quad(all.spokes, px - right * 0.1 * m, py - 0.28 * m, m * 0.28 / 80, right * (p.walked ?? 0) / 0.28, p.y, 0, right, 0.28, 1, 1) }
-    if (b === 'grind') { looseThing({ ...o, n: b, foot: 0.8 }); const [px, py] = pr(p.x, 0, p.y), m = FL / p.y; return quad(all.spokes, px + right * 0.42 * m, py - 0.2 * m, m * 0.2 / 80, right * (p.walked ?? 0) / 0.2, p.y - 0.005, 0, right, 0.2, 1, 1) }
+    const o = { x: p.x, y: p.y, flip: right, size: p.size ?? 1, foot: 0.4, up: p.up ?? 0 }
+    if (b === 'handcart') { looseThing({ ...o, n: b, flip: -right, foot: 0.8 }); const [px, py] = pr(p.x, 0, p.y); return quad(all.spokes, px - right * 0.1 * m, py - 0.28 * m, m * 0.28 / 80, right * (p.walked ?? 0) / 0.28, p.y, 0, right, 0.28, 1, 1) }
+    if (b === 'grind') { looseThing({ ...o, n: b, foot: 0.8 }); const [px, py] = pr(p.x, 0, p.y); return quad(all.spokes, px + right * 0.42 * m, py - 0.2 * m, m * 0.2 / 80, right * (p.walked ?? 0) / 0.2, p.y - 0.005, 0, right, 0.2, 1, 1) }
     if (b === 'bier') return looseThing({ ...o, n: b, up: 1.34, foot: 0.9 })
-    if (b.startsWith('horse')) return looseThing({ ...o, n: still && all[b + '.stand'] ? b + '.stand' : `${b}.${step(p, 1.13, 8)}`, foot: 1.1 })
-    if (b.startsWith('dog')) return looseThing({ ...o, n: still ? b : `${b}.run.${step(p, 1.5, 4)}` })
-    if (b === 'goose') return looseThing({ ...o, n: still ? (p.peck ? 'goose.down' : 'goose.up') : 'goose.walk.' + step(p, 0.29, 6), foot: 0.3 })
-    if (b === 'cat') return looseThing({ ...o, n: still ? ((p.x * 7 | 0) % 2 ? 'puss.sit' : 'puss.wash') : 'puss.' + step(p, 0.33, 6), foot: 0.25 })
-    const cow = b.startsWith('cow'); looseThing({ ...o, n: still ? b : b + '.' + (cow ? step(p, 0.99, 8) : step(p, 0.42, 6)), foot: cow ? 1 : 0.6 })
+    if (b.startsWith('horse')) return show(all[b + '.stand'] ? b + '.stand' : b + '.0', [b, step(p, 1.13, 8), 8], 1.1)
+    if (b.startsWith('dog')) return show(b, [b + '.run', step(p, 1.5, 4), 4], 0.4)
+    if (b === 'goose') return show('goose.up', ['goose.walk', step(p, 0.29, 6), 6], 0.3, 'goose.down')
+    if (b === 'cat') return show((p.x * 7 | 0) % 2 ? 'puss.sit' : 'puss.wash', ['puss', step(p, 0.33, 6), 6], 0.25)
+    const cow = b.startsWith('cow'); show(b, [b, cow ? step(p, 0.99, 8) : step(p, 0.42, 6), cow ? 8 : 6], cow ? 1 : 0.6)
   }
 
   function air(frame, L, list) { // smoke, fire, glows, water: a pure function of the time
@@ -152,7 +183,7 @@ export async function mount(canvas, signal, { asset }) {
       // Lay out everything that stands about, far to near.
       n = tn = sn = 0
       for (const q of set.flat) fixedThing({ ...q, flat: 1 }); const flats = n, [cx, cy] = landJ.clock; quad(thingsJ.things.hand, cx, cy, 0.53, (frame.local.hour / 12) * Math.PI * 2, 80, 2, 1, 0, 1, 0); for (const q of set.things) if (q.lies) fixedThing(q); else if (q.flat3) { const [x, y] = pr(q.x, 0, q.y); quad(thingsJ.things[q.n], x, y, FL / q.y / 160, 0, 80, 2, 1, 0, 1, 0) } const decals = n; if (decals !== standAt) vao(spriteB, SPRITE, STRIDE * 4, 1, standV, (standAt = decals) * STRIDE * 4)
-      const all = []; for (const q of set.things) { if (q.lies || q.flat3) continue; const c = thingsJ.things[q.n]; if (!c) throw new Error('No thing ' + q.n); all.push([q.Z ?? (c.length > 7 && !q.whole ? FL * CAM / (c[7] - HZ) : q.y), looseThing, q]) } for (const p of people) all.push([p.y - (p.fore ?? 0), p.beast ? creature : person, p]); all.sort((a, b) => b[0] - a[0]); for (const [, fn, q] of all) fn(q)
+      const all = []; for (const q of set.things) { if (q.lies || q.flat3) continue; const c = thingsJ.things[q.n]; if (!c) throw new Error('No thing ' + q.n); all.push([q.Z ?? (c.length > 7 && !q.whole ? FL * CAM / (c[7] - HZ) : q.y), looseThing, q]) } for (const p of people) all.push([deep(p) - (p.fore ?? 0), p.beast ? creature : person, p]); all.sort((a, b) => b[0] - a[0]); crossings(all); all.forEach(([, fn, q], i) => { fn === person ? person(q, deep(q)) : fn(q); for (const [p, a] of again.get(i) ?? []) person(p, deep(q), a) })
       air(frame, L, { ...set.air, falling: calm ? set.falling * 0.4 : set.falling, chimneys: [...landJ.chimneys.map(([x, y], i) => ({ x, y, Z: 82, s: 15.6, k: set.smoke[i] ?? 0 })), ...set.air.chimneys], lamps: near })
       gl.bindBuffer(gl.ARRAY_BUFFER, spriteB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, sprites, 0, n * STRIDE); gl.bindBuffer(gl.ARRAY_BUFFER, touchB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, touches, 0, tn * 4); if (sn) { gl.bindBuffer(gl.ARRAY_BUFFER, softB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, softs, 0, sn * 10) }
       // Shadows people throw, then the pools of lamplight.

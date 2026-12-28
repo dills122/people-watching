@@ -84,7 +84,7 @@ uniform sampler2DArrayShadow uSunMap; uniform mat4 uSunM[2]; uniform vec3 uSun, 
 uniform float uInside, uDay, uWet, uGlassK, uHaze; uniform vec3 uFog;
 ${['', 'Folk'].map(who => `
 float lamp${who}(int m, vec3 p, float none) { vec4 c = uLM[m] * vec4(p, 1.); if (c.w < .06) return none; vec3 q = c.xyz / c.w; if (abs(q.x) > .998 || abs(q.y) > .998) return none; float d = 1. - .1 / (c.w - uLB[m].x); return texture(uLampMap, vec4(q.xy * .5 + .5, float(m${who && ' + 4'}), d)); }
-float sun${who || 'At'}(vec3 p, vec3 n) { float s = 1.; for (int i = 0; i < 2; i++) { vec3 q = (uSunM[i] * vec4(p + n * (i == 0 ? .03 : .09), 1.)).xyz; if (max(abs(q.x), abs(q.y)) < .985) { vec3 c = q * .5 + .5; float d = c.z - (i == 0 ? .0002 : .0005), k = i == 0 ? .00085 : .0005; s = 0.; for (int j = 0; j < 4; j++) { vec2 o = vec2(j & 1, j >> 1) * 2. - 1.; s += texture(uSunMap, vec4(c.xy + o * k, float(i${who && ' + 2'}), d)); } return s * .25; } } return 1.; }`).join('')}
+float sun${who || 'At'}(vec3 p, vec3 n${who && ', vec3 a, vec3 b'}) { float s = 1.; for (int i = 0; i < 2; i++) { vec3 q = (uSunM[i] * vec4(p${who && ' - (i == 0 ? a : b)'} + n * (i == 0 ? .03 : .09), 1.)).xyz; if (max(abs(q.x), abs(q.y)) < .985) { vec3 c = q * .5 + .5; float d = c.z - (i == 0 ? .0002 : .0005), k = i == 0 ? .00085 : .0005; s = 0.; for (int j = 0; j < 4; j++) { vec2 o = vec2(j & 1, j >> 1) * 2. - 1.; s += texture(uSunMap, vec4(c.xy + o * k, float(i${who && ' + 2'}), d)); } return s * .25; } } return 1.; }`).join('')}
 // both at once: the empty place's shadow and the people's
 float lampBoth(int m, vec3 p, float none) { vec4 c = uLM[m] * vec4(p, 1.); if (c.w < .06) return none; vec3 q = c.xyz / c.w; if (abs(q.x) > .998 || abs(q.y) > .998) return none; float d = 1. - .1 / (c.w - uLB[m].x), k = texture(uLampMap, vec4(q.xy * .5 + .5, float(m), d)); return k > 0. ? k * texture(uLampMap, vec4(q.xy * .5 + .5, float(m + 4), d)) : 0.; }
 float rake(float d) { return d <= 0. ? 0. : mix(d, 1.3 * d / (d + .24), uNight.y); } // a low sun rakes: what it only grazes still catches it
@@ -117,16 +117,17 @@ float lies(vec3 P, vec3 n, float open, int code, out float worn) { worn = 0.; fl
 
 // Three uses of one light. still: the empty place, kept and only refreshed as the hour moves. live: people in full, and on the empty place only what people change: their
 // shadows and the wet road. wet: the whole street upside down, for the road to mirror.
-export const lightF = kind => { const wet = kind === 'wet', still = kind === 'still', live = kind === 'live'; return head + camera + noise + diner + lights + shine + (wet ? '' : snow) + `
+export const lightF = kind => { const calmWet = kind === 'wet still', wet = kind === 'wet' || calmWet, still = kind === 'still', live = kind === 'live'; return head + camera + noise + diner + lights + shine + (wet ? '' : snow) + `
 uniform float uMist, uFlurry;
 uniform sampler2D uColour, uFacing, uShade${live ? '' : ', uFloor'}; uniform usampler2D uCode; uniform sampler2D uMatter;
 ${still ? 'uniform sampler2D uSkySeen;' : 'uniform sampler2D uDepth, uManColour, uManFacing, uManMark;'}
-${live ? 'uniform sampler2D uStreak, uStill, uGround; uniform vec2 uWetFrom;' : ''}
+${live ? 'uniform sampler2D uStreak, uStill, uGround; uniform vec2 uWetFrom;' : wet && !calmWet ? 'uniform sampler2D uStill;' : ''}
 out vec4 o;
 const float NEAR = .5;
 #define SHADY mix(vec3(1.), vec3(.5, .56, .66), uNight.y * uDay)
+${still ? '' : '#define gone(m) texelFetch(uMatter, ivec2(who, 2 + (m)), 0).rgb // how far whoever this is has walked since the near (0) or far (1) shadows of the sun were drawn, so that a coat does not fall into its own old shadow'}
 void main() {
-  ivec2 f = ivec2(gl_FragCoord.xy), p = f + uOff; bool man = ${still ? 'false' : 'texelFetch(uManMark, f, 0).a > .5 / 255.'}; float inv = (1. - ${still ? 'texelFetch(uFloor, f, 0).r' : live ? 'texelFetch(uDepth, f, 0).r' : '(man ? texelFetch(uDepth, f, 0).r : texelFetch(uFloor, f, 0).r)'}) / NEAR; vec3 v = ray(vec2(p) + .5); vec2 pic = (vec2(p) + .5) / uRes;
+  ivec2 f = ivec2(gl_FragCoord.xy), p = f + uOff; ${still ? 'const bool man = false;' : 'float tag = texelFetch(uManMark, f, 0).a; bool man = tag > .5 / 255.; int who = int(tag * 255. + .5); if (who > 127) who = 0;'} ${wet && !calmWet ? 'if (!man) { o = texelFetch(uStill, f, 0); return; }' : ''} float inv = (1. - ${still ? 'texelFetch(uFloor, f, 0).r' : live ? 'texelFetch(uDepth, f, 0).r' : '(man ? texelFetch(uDepth, f, 0).r : texelFetch(uFloor, f, 0).r)'}) / NEAR; vec3 v = ray(vec2(p) + .5); vec2 pic = (vec2(p) + .5) / uRes;
   ${still ? 'vec2 cap = texelFetch(uCaps, p, 0).rg; bool heap = capped(cap, pic) > .5; if (heap) inv = cap.y;' : live ? 'vec2 cap = texelFetch(uCaps, p, 0).rg; if (capped(cap, pic) > .5 && inv < cap.y * 1.01) { o = texelFetch(uStill, f, 0); return; }' : ''}
   if (inv < .0005) { o = ${live ? 'texelFetch(uStill, f, 0)' : wet ? 'vec4(skyAt(vec3(v.x, abs(v.y), v.z), pic), 0.)' : 'vec4(skyAt(v, pic), 0.)'}; return; }
   float z = 1. / inv, fk = .75 * uHaze * (1. - exp(-max(0., z - 13.) / 60.)); vec3 P = EYE + v * z, n, alb; int code; vec3 see = normalize(v);
@@ -135,7 +136,7 @@ void main() {
   ${live ? `
   if (!man) {
     vec3 b = texelFetch(uStill, f, 0).rgb, cut = vec3(0.), c = b; bool in_ = within(P);
-    if (uSunC.r > .001) { float k = sunFolk(P, vec3(0.)); if (k < .999) { n = unoct(texelFetch(uFacing, p, 0).rg * 2. - 1.); if (dot(n, v) > 0.) n = -n; float ndl = rake(dot(n, uSun)); if (ndl > 0.) cut += uSunC * ndl * (1. - k) * sunAt(P, n); } }
+    if (uSunC.r > .001) { float k = sunFolk(P, vec3(0.), vec3(0.), vec3(0.)); if (k < .999) { n = unoct(texelFetch(uFacing, p, 0).rg * 2. - 1.); if (dot(n, v) > 0.) n = -n; float ndl = rake(dot(n, uSun)); if (ndl > 0.) cut += uSunC * ndl * (1. - k) * sunAt(P, n); } }
     int from = in_ ? 0 : uSpan.y, near_ = P.y < 2.8 && z < 14. ? from + (in_ ? uSpan.z : uSpan.w) : 0; // nobody's shadow climbs higher than that
     for (int i = from; i < near_; i++) { vec3 l = uLP[i].xyz - P; float d2 = dot(l, l), reach = uLC[i].w; if (d2 > reach * reach || !zone(uLE[i].y, P, in_)) continue; float k = lampFolk(int(uLE[i].z), P, 1.); if (k > .999) continue; l /= sqrt(d2 + 1e-6); n = unoct(texelFetch(uFacing, p, 0).rg * 2. - 1.); if (dot(n, v) > 0.) n = -n;
       float a = uLP[i].w / (d2 + uLP[i].w) * (1. - d2 / (reach * reach)); if (uLK[i].w > 0.) a *= smoothstep(uLK[i].w, uLC1[i], -dot(l, uLK[i].xyz)); float w = uLE[i].x, nl = (dot(n, l) + w) / (1. + w); if (nl <= 0. || a <= .001) continue;
@@ -146,9 +147,9 @@ void main() {
     if ((code == ${10} || code == ${11})) { bool road = code == ${10}; n = unoct(texelFetch(uFacing, p, 0).rg * 2. - 1.); if (road || n.y > .5) { float soak = wetHere(uWet, P); c *= 1. + (1. - soak) * (road ? .5 : .35) * (1. - uNight.x * .4) * (1. - fk);
       vec4 G = texelFetch(uGround, f, 0); float a = G.y, w = G.x; w *= smoothstep(0., 1., soak * 1.7 - .35 * (1. - a) - .1) * (1. - .72 * smoothstep(.0, .5, uSnow));
       if (w > .01) { // wet ground: every light in it is pulled down into a long streak
-        vec3 r = texture(uStreak, (pic + G.zw - uWetFrom) / vec2(textureSize(uStreak, 0))).rgb; float l = dot(r, vec3(.3, .55, .15)); r *= smoothstep(-.02, .3, l) / (1. + l * (road ? .22 : 1.1)); w *= .55 + .45 * smoothstep(.02, .25, l); // the dark between the lights stays dark
+        vec3 r = texture(uStreak, (pic + G.zw - uWetFrom) / vec2(textureSize(uStreak, 0))).rgb; r *= r; float l = dot(r, vec3(.3, .55, .15)); r *= smoothstep(-.02, .3, l) / (1. + l * (road ? .22 : 1.1)); w *= .55 + .45 * smoothstep(.02, .25, l); // the dark between the lights stays dark
         c = c * (1. - w * .7) + r * w * (1. - fk);
-        if (uWash.z > .02 && z < 16.) { vec2 g = P.xz / .19, id = floor(g); float t = uWash.w * 2.3 + hash(id) * 9., b = hash(id + floor(t) * 7.); if (b < uWash.z * .5) { vec2 d = fract(g) - .5 - (vec2(hash(id + 3.1 + floor(t)), hash(id + 8.7 + floor(t))) - .5) * .5; float k = fract(t), l = length(d); c += (r + .12 * (uSkyLow.rgb * uDay + .1)) * smoothstep(.07, .0, abs(l - k * .34)) * (1. - k) * .9; } } } } } // rain on the ground
+        if (uWash.z > .02 && z < 16.) { vec2 g = P.xz / .19, id = floor(g); float t = uWash.w * 2.3 + hash(id) * 9., b = hash(id + floor(t) * 7.); if (b < uWash.z * .5) { vec2 d = fract(g) - .5 - (vec2(hash(id + 3.1 + floor(t)), hash(id + 8.7 + floor(t))) - .5) * .5; float k = fract(t), l = length(d); c += (.5 * r + .12 * (uSkyLow.rgb * uDay + .1)) * smoothstep(.07, .0, abs(l - k * .34)) * (1. - k) * .9; } } } } } // rain on the ground
     o = vec4(c, 1.); return; }` : ''}
   if (man) { ${still ? '' : 'vec4 a = texelFetch(uManColour, f, 0); alb = a.rgb * a.rgb; code = int(a.a * 255. + .5); vec4 g = texelFetch(uManFacing, f, 0); n = unoct(g.xy * 2. - 1.); open = g.z;'} }
   else { alb = texelFetch(uColour, p, 0).rgb; vec4 g = texelFetch(uFacing, p, 0); n = unoct(g.rg * 2. - 1.); code = int(texelFetch(uCode, p, 0).r); open = ${still ? 'texelFetch(uSkySeen, f >> 1, 0).r' : '.7'}; }
@@ -159,12 +160,13 @@ void main() {
   // what comes from all round
   vec3 E; if (in_) E = vec3(.44, .36, .2) * uInside; else E = mix(vec3(.018, .03, .03), vec3(.022, .046, .046), .5 + .5 * n.y) * uNight.x;
   E += uDay * (open * mix(uSkyLow.rgb, uSkyTop.rgb * .6 + uSkyLow.rgb * .4, .5 + .5 * n.y) + uGroundUp.rgb * (in_ ? .16 : .13 + .16 * (.5 - .5 * n.y))); E *= ao; vec3 spec = vec3(0.);
-  float ndl = rake(dot(n, uSun)); if (uSunC.r > .001 && ndl > 0.) { float k = sunAt(P, n)${still ? '' : ' * sunFolk(P, n)'}; E += uSunC * ndl * k; if (M.x > 0.) { vec3 h = normalize(uSun - see); spec += uSunC * pow(max(0., dot(h, n)), 28.) * M.x * k * .32; } }
+  float ndl = rake(dot(n, uSun)); if (uSunC.r > .001 && ndl > 0.) { float k = sunAt(P, n)${still ? '' : ' * sunFolk(P, n, gone(0), gone(1))'}; E += uSunC * ndl * k; if (M.x > 0.) { vec3 h = normalize(uSun - see); spec += uSunC * pow(max(0., dot(h, n)), 28.) * M.x * k * .32; } }
+  ${still ? '' : 'bool kerb = abs(tag * 255. - 248.) < .5; // whatever is parked in front of the steps: so far from the lamps in the diner that nobody near them throws an edge on it. A shadow there would be three times his size and gone in half a second'}
   for (int i = in_ ? 0 : uSpan.x, end = in_ ? uSpan.y : uLights; i < end; i++) { if (!zone(uLE[i].y, P, in_)) continue;
     vec3 l = uLP[i].xyz - P; float d2 = dot(l, l), reach = uLC[i].w; if (d2 > reach * reach) continue; l /= sqrt(d2 + 1e-6);
     float k = uLP[i].w / (d2 + uLP[i].w) * (1. - d2 / (reach * reach)); if (uLK[i].w > 0.) k *= smoothstep(uLK[i].w, uLC1[i], -dot(l, uLK[i].xyz));
     float w = uLE[i].x, nl = (dot(n, l) + w) / (1. + w); if (nl <= 0. || k <= .001) continue;
-    if (uLE[i].z > -.5) { int m = int(uLE[i].z); k *= ${still ? 'lamp' : 'lampBoth'}(m, Q, uLE[i].w); if (k <= 0.) continue; }
+    if (uLE[i].z > -.5) { int m = int(uLE[i].z); k *= ${still ? '' : 'kerb ? lamp(m, Q, uLE[i].w) : '}${still ? 'lamp' : 'lampBoth'}(m, Q, uLE[i].w); if (k <= 0.) continue; }
     E += uLC[i].rgb * nl * k; if (M.x > 0.) { vec3 h = normalize(l - see); spec += uLC[i].rgb * pow(max(0., dot(h, n)), 28.) * M.x * k; } }
   ${still ? 'if (in_) E *= SHADY; // while the sun is low the room itself keeps to the shade, so that whoever is in it stands out' : ''}
   vec3 c = alb * M.z * E + alb * M.w + spec;
@@ -187,7 +189,10 @@ void main() { ivec2 f = ivec2(gl_FragCoord.xy), p = f + uOff; int code = int(tex
 // The reflection is read a third larger than life from its top left corner, not from straight below each lamp: that is how the approved picture was made, and what gives it its clean columns of colour.
 export const streakF = head + `uniform sampler2D uWetLit; uniform usampler2D uCode; uniform vec4 uWetBox; uniform vec2 uWetFrom; uniform float uFullRes; out vec4 o;
 void main() { vec2 pic = gl_FragCoord.xy + uWetFrom; bool path = texelFetch(uCode, min(ivec2(pic * uFullRes), textureSize(uCode, 0) - 1), 0).r == 11u; float sp = (path ? .6 * 900. / (1.54 * 1800.) : .8 * 900. / (1.7 * 1800.)) * max(1., pic.y - 478.); vec3 r = vec3(0.); float ws = 0.;
-  for (int i = 0; i < 11; i++) { float t = float(i) / 10. * 2. - 1., k = exp(-t * t * 2.2); r += texture(uWetLit, ((pic + vec2(0., t * sp)) * uFullRes / 1.5 - uWetBox.xy) / uWetBox.zw).rgb * k; ws += k; } o = vec4(r / ws, 1.); }`
+  for (int i = 0; i < 11; i++) { float t = float(i) / 10. * 2. - 1., k = exp(-t * t * 2.2); r += texture(uWetLit, ((pic + vec2(0., t * sp)) * uFullRes / 1.5 - uWetBox.xy) / uWetBox.zw).rgb * k; ws += k; } o = vec4(sqrt(r / ws), 1.); }` // kept as its square root, so that easing from one drawing to the next goes evenly to the eye
+
+// The reflection is drawn afresh ten or twenty times a second, and eased over from one drawing to the next in between.
+export const easeF = head + `uniform sampler2D uFresh; out vec4 o; void main() { o = vec4(texelFetch(uFresh, ivec2(gl_FragCoord.xy), 0).rgb, 1.); }`
 
 // ---- shade where things meet, at quarter size
 export const shadeF = head + camera + `
@@ -250,8 +255,8 @@ void main() {
   if (uAirs.w > .01) { float iz = max(1e-4, (1. - texelFetch(uDepth, f, 0).r) * 2.), far = (1. - smoothstep(.03, .05, iz)) * (1. - smoothstep(1.2, 3., 1.7 + ray(vec2(f + uOff)).y / iz)), t = uWash.w; f = clamp(f + ivec2(round(vec2(sin(full.y * 260. + t * 2.6 + 3. * N1(full * 24. + t * .4)), .4 * sin(full.x * 170. - t * 2.1)) * far * uAirs.w * 1.5 * uRes)), ivec2(0), lim); } // heat over the road, a long way off
   vec4 man = texelFetch(uManMark, f, 0), st = texelFetch(uStroke, f, 0); bool heap = false; if (uSnow > .01) { vec2 cap = texelFetch(uCaps, f + uOff, 0).rg; heap = capped(cap, (vec2(f + uOff) + .5) / uRes) > .5 && (1. - texelFetch(uDepth, f, 0).r) * 2. < cap.y * 1.01; }
   bool is = man.a > .5 / 255. && !heap; vec4 m = is ? man : st; float seed = m.a; if (is) seed = texelFetch(uManFacing, f, 0).a;
-  ivec2 off = heap ? ivec2(0) : ivec2(round(m.rg * 254. - 127.)), q = f;
-  if (!is && uWet > .02 && texelFetch(uCode, f + uOff, 0).r == 10u) { vec2 pull = vec2(200., 506.7) * uRes; vec4 t = texture(uTile, vec2(f + uOff) / pull); vec3 v = ray(vec2(f + uOff)), P = EYE + v * (EYE.y / max(1e-3, -v.y)); float worn, white = uSnow > .01 ? smoothstep(.08, .4, lies(P, vec3(0., 1., 0.), .8, 10, worn)) : 0.; if (t.a < wetHere(uWet, P) * 1.4 * (1. - white) * (1. - smoothstep(.05, .35, uSnow))) { m = vec4(t.rgb, 0.); seed = t.a; ivec2 o2 = ivec2(round((t.xy * 2. - 1.) * .16 * pull * (1. - .6 * smoothstep(0., .3, uSnow)))), g = clamp(f + o2, ivec2(0), lim); for (int i = 0; i < 3 && texelFetch(uCode, g + uOff, 0).r != 10u; i++) { o2 /= 2; g = clamp(f + o2, ivec2(0), lim); } off = o2; } } // on a wet road the brush is pulled straight down, except where snow lies
+  ivec2 off = heap ? ivec2(0) : ivec2(round(m.rg * 254. - 127.)), q = f; bool pulled = false;
+  if (!is && uWet > .02 && texelFetch(uCode, f + uOff, 0).r == 10u) { vec2 pull = vec2(200., 506.7) * uRes; vec4 t = texture(uTile, vec2(f + uOff) / pull); vec3 v = ray(vec2(f + uOff)), P = EYE + v * (EYE.y / max(1e-3, -v.y)); float worn, white = uSnow > .01 ? smoothstep(.08, .4, lies(P, vec3(0., 1., 0.), .8, 10, worn)) : 0.; if (t.a < wetHere(uWet, P) * 1.4 * (1. - white) * (1. - smoothstep(.05, .35, uSnow))) { m = vec4(t.rgb, 0.); seed = t.a; pulled = true; ivec2 o2 = ivec2(round((t.xy * 2. - 1.) * .16 * pull * (1. - .6 * smoothstep(0., .3, uSnow)))), g = clamp(f + o2, ivec2(0), lim); for (int i = 0; i < 3 && texelFetch(uCode, g + uOff, 0).r != 10u; i++) { o2 /= 2; g = clamp(f + o2, ivec2(0), lim); } off = o2; } } // on a wet road the brush is pulled straight down, except where snow lies
   // a stroke never fetches its colour from someone else, nor skin from cloth
   float me = is ? man.a : 0., made = texelFetch(uManColour, f, 0).a;
   for (int i = 0; i < 3; i++) { ivec2 g = clamp(f + off / (1 << i), ivec2(0), lim); if (abs(texelFetch(uManMark, g, 0).a - me) < .5 / 255. && (!is || abs(texelFetch(uManColour, g, 0).a - made) < .5 / 255.)) { q = g; break; } }
@@ -262,7 +267,8 @@ void main() {
       for (int i = 0; i < 2; i++) { float wide = i == 0 ? .085 : .05, x = w.x / wide, col = floor(x), r = hash(vec2(col, float(i) * 9. + 2.)); if (r > uGlassWet * .8) continue; float run = uWash.w * (.05 + .13 * r) + r * 7., n = floor(run), y0 = 3.12 - fract(run) * 1.75, bendy = .28 * sin(w.y * 9. + r * 40.) + .16 * sin(w.y * 23. + r * 9.), dx = fract(x) - .5 - bendy * .6, dy = w.y - y0; if (hash(vec2(col, n)) > .7) continue;
         float drop = smoothstep(.2, .08, length(vec2(dx, dy / wide * (dy > 0. ? .45 : .9)))), trail = dy > 0. && dy < .7 ? smoothstep(.1, .03, abs(dx)) * (1. - dy / .7) * .7 : 0.; float k = max(drop, trail); bend += ivec2(vec2(dx * 46., drop * 7.) * k * uRes * .8); bead += k * (dx < 0. ? .5 : -.35); }
       vec2 c2 = w / .032, id = floor(c2); float r = hash(id); if (r < uGlassWet * .34) { vec2 d = fract(c2) - .5 - (vec2(hash(id + 5.), hash(id + 11.)) - .5) * .5; float k = smoothstep(.26, .12, length(d)); bend += ivec2(d * 26. * k * uRes); bead += k * (d.y > 0. ? .35 : -.3); } } }
-  vec4 near_ = texelFetch(uLit, clamp(f + bend, ivec2(0), lim), 0), far_ = texelFetch(uLit, clamp(q + bend, ivec2(0), lim), 0); vec3 c = mix(near_.rgb, far_.rgb, is ? .72 : .85);
+  vec4 near_ = texelFetch(uLit, clamp(f + bend, ivec2(0), lim), 0), far_ = texelFetch(uLit, clamp(q + bend, ivec2(0), lim), 0); if (!is && !heap && !pulled) { uint what = texelFetch(uCode, q + uOff, 0).r; if (what == 10u || what == 11u) for (int i = -1; i < 2; i += 2) { ivec2 g = clamp(q + ivec2(i * int(19. * uRes), 0), ivec2(0), lim); if (texelFetch(uCode, g + uOff, 0).r == what && texelFetch(uManMark, g, 0).a < .5 / 255.) far_ = mix(far_, texelFetch(uLit, g, 0), i < 0 ? .4 : .28); } } // the long strokes on the ground pick their light up from three places, so that they darken by degrees when a shadow crosses them
+  vec3 c = mix(near_.rgb, far_.rgb, is ? .72 : .85);
   c += texture(uGlow, (vec2(f) + .5) / vec2(lim + 1)).rgb * uGrade.z;
   vec3 lab = toLab(tone(c)); float r1 = fract(seed * 17.3), r2 = fract(seed * 41.7), r3 = fract(seed * 97.1), fine = is ? .35 : 1., hue = ((r2 - .5) * .2 + N1(vec2(full.x * 24. + 5., full.y * 18.)) * .1) * fine;
   lab.x += ((r1 - .5) * .03 + N1(vec2(full.x * 24., full.y * 18. + 9.)) * .012) * fine; lab.yz = (lab.yz + vec2(-lab.z, lab.y) * hue) * (1.1 + (r3 - .5) * .16 * fine); if (lab.x < .42) { lab.y -= .008 * uGrade.w; lab.z += .002; } lab.x = clamp(lab.x, .05, .985); c = srgb(fromLab(lab)) * (1. + bead * .22);

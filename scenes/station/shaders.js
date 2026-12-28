@@ -140,17 +140,19 @@ uniform sampler2D uBalls; uniform int uMode; uniform vec2 uRim; uniform vec2 uPi
 out float vT; out float vW; out vec4 vShine; flat out vec3 vCol; flat out vec3 vWarm; flat out vec3 vDeep; flat out int vKind; flat out vec4 vLamp; flat out vec3 vN; flat out float vFog;
 void main(){
   int start = int(aBalls & 0xfffffu), count = int(aBalls >> 20u), kind = int(aCol.a * 255. + .5); vKind = kind; vCol = aCol.rgb; vN = aNor.xyz * 2. - 1.; vLamp = aLamp; vT = vW = 0.; vShine = vec4(0.); vec3 at = vec3(0.); float far = aMore.y;
-  vFog = sat((far - 14.) / 95.) * (far > 50. ? .1 : .24) + uMist * .75 * sat((far - 12.) / 62.); if (uMode != 1 && kind != 3 && kind != 1) { vFog *= mix(.6, 1., uDay); vCol = mix(vCol, uHaze, vFog); if (uMode == 2) vCol = mix(vCol, vec3(.043, .141, .173), .3); vWarm = warm(vCol); vDeep = deep(vCol); }
-  bool raised = aLamp.z > .5; if ((uMode > 0 && kind == 1) || (uMode > 0 && raised) || (uMode == 0 && kind == 4)) { gl_Position = vec4(2., 2., 2., 1.); return; }
+  vFog = sat((far - 14.) / 95.) * mix(.24, .1, smoothstep(46., 54., far)) + uMist * .75 * sat((far - 12.) / 62.); if (uMode != 1 && kind != 3 && kind != 1) { vFog *= mix(.6, 1., uDay); vCol = mix(vCol, uHaze, vFog); if (uMode == 2) vCol = mix(vCol, vec3(.043, .141, .173), .3); vWarm = warm(vCol); vDeep = deep(vCol); }
+  bool raised = aLamp.z > .995; float low = 1. - aLamp.z; if ((uMode > 0 && kind == 1) || (uMode > 0 && raised) || (uMode == 0 && kind == 4)) { gl_Position = vec4(2., 2., 2., 1.); return; }
   float a = float(gl_VertexID) / uSides * 6.2831853, best = -1e9, lo = 1e9, hi = -1e9; vec2 d = vec2(cos(a), sin(a)), P = vec2(0.), e = normalize(mix(vec2(aLamp.y * 2. - 1. + .001, -.35), uRim, uDay));
+  // A long shadow is drawn from directions that lie closest together across it. Were they even, a corner would slip between two of them, and be there again in the next moment.
+  if (uMode == 1) { vec3 s = texelFetch(uBalls, ivec2(start & 1023, start >> 10), 0).xyz; vec2 lean = uCast > .5 ? -uSunDir.xz / max(uSunDir.y, .03) : vec2((1. - aLamp.y * 2.) * 1.1, .22); vec2 u = vec2(lean.x - (s.x - EYE.x) / max(s.z, 1.) * lean.y, -EYE.y / max(s.z, 1.) * lean.y); float l = length(u); if (l > .01) { u /= l; d = normalize(u * d.x / max(1., 1.4 * l) + vec2(-u.y, u.x) * d.y); } }
   for (int i = 0; i < count; i++) {
     vec4 s = texelFetch(uBalls, ivec2((start + i) & 1023, (start + i) >> 10), 0); vec3 p = s.xyz;
-    if (uMode == 1) { float up = max(p.y, 0.); if (uCast > .5) p -= uSunDir * (up / max(uSunDir.y, .03)); else p += vec3((1. - aLamp.y * 2.) * 1.1, 0., .22) * up; p.y = 0.; } else if (uMode == 2) p.y = -p.y;
+    if (uMode == 1) { float up = max(p.y, 0.) * low; if (uCast > .5) p -= uSunDir * (up / max(uSunDir.y, .03)); else p += vec3((1. - aLamp.y * 2.) * 1.1, 0., .22) * up; p.y = 0.; } else if (uMode == 2) p.y = -max(p.y, 0.) * low;
     float z = max(p.z - EYE.z, .6), k = F / z, R = s.w * k, h; vec2 q = V + vec2(p.x - EYE.x, EYE.y - p.y) * k;
     h = dot(q, d) + R; if (h > best) { best = h; P = q + d * R; at = s.xyz; }
     h = dot(q, e); lo = min(lo, h - R); hi = max(hi, h + R); }
   if (kind == 1) P += d * aMore.x; vW = hi - lo; vT = (dot(P, e) - lo) / max(vW, .001);
-  if (uMode == 0) { if (uDay > 0. && kind != 1) vShine.w = sunAt(at, .12); float j = -1. + step(7.5, far) + step(20.5, far) + step(33.5, far) + step(46.5, far) + step(59.5, far); if (j >= 0.) vShine.rgb = textureLod(uBeam, vec3(P / vec2(1600., 900.), j), 0.).rgb; }
+  if (uMode == 0) { if (uDay > 0. && kind != 1) vShine.w = sunAt(at, .12); vec4 step4 = smoothstep(vec4(19., 32., 45., 58.), vec4(22., 35., 48., 61.), vec4(far)); float j = dot(step4, vec4(1.)), k = floor(min(j, 3.)); vShine.rgb = mix(textureLod(uBeam, vec3(P / vec2(1600., 900.), k), 0.).rgb, textureLod(uBeam, vec3(P / vec2(1600., 900.), k + 1.), 0.).rgb, j - k); }  // walking from one shaft into the next takes a few steps
   vec2 c = (P - uView.xy) / uView.z; gl_Position = vec4(c.x / uPix.x * 2. - 1., 1. - c.y / uPix.y * 2., 0., 1.); }`
 const bodyf = gated => HEAD + COMMON + `
 in float vT; in float vW; in vec4 vShine; flat in vec3 vCol; flat in vec3 vWarm; flat in vec3 vDeep; flat in int vKind; flat in vec4 vLamp; flat in vec3 vN; flat in float vFog;
@@ -197,7 +199,7 @@ void main(){
 // ---- each frame, once over the whole picture: the hall, shadows and reflections on its floor, the people, the glow of the lamps,
 // then the vignette, the poster's hard contrast and the grain of the airbrush ----
 export const SCENE = HEAD + COMMON + SUN + LIGHTING + `
-uniform sampler2D uShade, uLit, uShadow, uMirror, uPeople, uGlow, uGrain; uniform float uCast; uniform vec2 uPix; uniform vec4 uAtFloor, uAtPeople; uniform sampler2D uPanes; uniform vec4 uFall; uniform vec2 uFlash; out vec4 o;
+uniform sampler2D uShade, uLit, uNext, uShadow, uMirror, uPeople, uGlow, uGrain; uniform float uCast, uStep; uniform vec2 uPix; uniform vec4 uAtFloor, uAtPeople; uniform sampler2D uPanes; uniform vec4 uFall; uniform vec2 uFlash; out vec4 o;
 vec2 on(vec4 at, vec2 P){ vec2 q = (P - at.xy) / at.zw; return vec2(q.x, 1. - q.y); }
 // Rain and snow outside, and water running down the glass. uFall: rain, snow, how wet the glass is, seconds.
 vec3 outside(vec3 c, vec2 P){
@@ -215,7 +217,7 @@ void main(){
   if (q.a < 1.) { // nothing behind somebody needs painting
   vec4 a = texture(uShade, at); c = a.rgb;
   if (a.a > .004) {
-    vec4 b = texture(uLit, at); vec2 f = on(uAtFloor, P); vec2 near = .55 / vec2(textureSize(uShadow, 0)); vec4 s = .25 * (texture(uShadow, f + near) + texture(uShadow, f - near) + texture(uShadow, f + near * vec2(1., -1.)) + texture(uShadow, f - near * vec2(1., -1.))); float dim = s.g * mix(.55, .3, uDay); c = mix(c, vec3(.027, .086, .11) * mix(.4, 1., uDay), dim * a.a);
+    vec4 b = mix(texture(uLit, at), texture(uNext, at), uStep); vec2 f = on(uAtFloor, P); vec2 near = .55 / vec2(textureSize(uShadow, 0)); vec4 s = .25 * (texture(uShadow, f + near) + texture(uShadow, f - near) + texture(uShadow, f + near * vec2(1., -1.)) + texture(uShadow, f - near * vec2(1., -1.))); float dim = s.g * mix(.55, .3, uDay); c = mix(c, vec3(.027, .086, .11) * mix(.4, 1., uDay), dim * a.a);
     vec3 l = mix(b.rgb, vec3(.027, .086, .11), s.g * .3); vec4 w = P.y < 634. ? mix(vec4(88., 112., 100., 184.), vec4(45., 82., 84., 219.), sat((P.y - 460.) / 174.)) : mix(vec4(45., 82., 84., 219.), vec4(24., 62., 68., 235.), sat((P.y - 634.) / 266.)); w /= 255.;
     c = mix(c, mix(l, w.rgb, s.r * w.a), b.a); c *= 1. - .42 * s.r * (1. - uDay) * (1. - uCast) * a.a;
     vec2 px = 1.6 / uAtFloor.zw; vec4 m = texture(uMirror, f) * .28; m += (texture(uMirror, f + px * vec2(1., .4)) + texture(uMirror, f - px * vec2(1., .4)) + texture(uMirror, f + px * vec2(-.4, 1.4)) + texture(uMirror, f - px * vec2(-.4, 1.4))) * .18;

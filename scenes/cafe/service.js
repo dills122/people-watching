@@ -48,18 +48,18 @@ export function bookings(R, { weekday, showers, fair, chill }, tale) {
   return out.sort((a, b) => a.a - b.a)
 }
 // Turns sittings into everybody's journeys through the day.
-export function guests(sittings, R, pace = 1.22) {
+export function guests(sittings, R, pace = .8) {
   const who = {}
   for (const s of sittings) s.members.forEach((m, i) => {
-    const w = who[m.id] ||= { stays: [], pace: pace + .1 * (R('pace', s.id) - .5) }, from = m.from || s.from || 'farL', to = m.to || s.to || from, arrive = s.a + (m.late || 0) + (m.after || 0) + i * 1150, leave = s.z + (m.linger || 0) + (s.members.length - 1 - i) * 900 - ((m.late || m.pulled) && s.last ? 240 * S : 0), side = s.members.length > 1 && i === 1 && !m.late ? -.62 : 0
-    if (s.first) { const last = w.stays.at(-1); if (last && last.out) { w.stays.pop() } w.stays.push({ place: last?.out ? last.place : from, until: arrive - walkTime(last?.out ? last.place : from, m.late ? SEATS[m.seat].home : m.seat, w.pace) - (m.late ? 3200 + walkTime(SEATS[m.seat].home, m.seat, .9) : 0) }); if (m.late) w.stays.push({ place: SEATS[m.seat].home, until: arrive - walkTime(SEATS[m.seat].home, m.seat, .9), doing: 'lift' }) }
-    w.stays.push({ place: m.seat, until: leave, doing: m.doing, sit: s.id, side, pace: m.late && s.first ? .9 : s.first ? undefined : 1.3, carrying: m.late && s.first ? 'chair' : undefined, table: s.table })
-    if (s.rain && s.spots) w.stays.push({ place: s.spots[i], until: s.back + i * 1150 - walkTime(s.spots[i], m.seat, 1.3), doing: 'shelter', pace: 1.9 }); else { if (m.then && !s.rain) w.stays.push({ place: m.then[0], until: leave + walkTime(m.seat, m.then[0], w.pace) + m.then[1], doing: m.then[2] }); w.stays.push({ place: to, out: 1, side, pace: s.rain ? 1.75 : undefined }) }
+    const w = who[m.id] ||= { stays: [], pace: pace + .2 * (R('pace', s.id) - .5) }, from = m.from || s.from || 'farL', to = m.to || s.to || from, arrive = s.a + (m.late || 0) + (m.after || 0) + i * 1150, leave = s.z + (m.linger || 0) + (s.members.length - 1 - i) * 900 - ((m.late || m.pulled) && s.last ? 240 * S : 0), side = s.members.length > 1 && i === 1 && !m.late ? -.62 : 0
+    if (s.first) { const last = w.stays.at(-1); if (last && last.out) { w.stays.pop() } w.stays.push({ place: last?.out ? last.place : from, until: arrive - walkTime(last?.out ? last.place : from, m.late ? SEATS[m.seat].home : m.seat, w.pace) - (m.late ? 3200 + walkTime(SEATS[m.seat].home, m.seat, .7) : 0) }); if (m.late) w.stays.push({ place: SEATS[m.seat].home, until: arrive - walkTime(SEATS[m.seat].home, m.seat, .7), doing: 'lift' }) }
+    w.stays.push({ place: m.seat, until: leave, doing: m.doing, sit: s.id, side, pace: m.late && s.first ? .7 : s.first ? undefined : .85, carrying: m.late && s.first ? 'chair' : undefined, table: s.table })
+    if (s.rain && s.spots) w.stays.push({ place: s.spots[i], until: s.back + i * 1150 - walkTime(s.spots[i], m.seat, .85), doing: 'shelter', pace: 1.55 }); else { if (m.then && !s.rain) w.stays.push({ place: m.then[0], until: leave + walkTime(m.seat, m.then[0], w.pace) + m.then[1], doing: m.then[2] }); w.stays.push({ place: to, out: 1, side, pace: s.rain ? 1.45 : undefined }) }
   })
   return who
 }
 // --- the waiters. Each looks after his own tables and always does the most pressing thing next.
-const PACE = 1.2, PRESS = { awning: -3, serve: 0, order: 1, bill: 2, course: 1.5, tip: -1, dry: -.5, clear: 3, again: 4, set: -2, stack: 5 }
+const PACE = .95, PRESS = { awning: -3, serve: 0, order: 1, bill: 2, course: 1.5, tip: -1, dry: -.5, clear: 3, again: 4, set: -2, stack: 5 }
 export function service(sittings, R, showers, falls = []) {
   const items = [], tables = {}, chairs = {}, crew = {}, desk = [], awning = []; for (const t of ALL) tables[t] = []; for (const k of Object.keys(SEATS)) chairs[k] = []
   const START = at(6, 22), LATE = at(10, 40), HOME = at(23, 42), CLOSE = at(1, 12), mine = (t, when) => when < LATE + 6 * MINUTE ? 'waiter' : when > HOME - 14 * MINUTE ? 'waiter2' : ['t1', 't2', 't7', 't8', 'i1'].includes(t) ? 'waiter' : 'waiter2', jobs = { waiter: [], waiter2: [] }, add = j => jobs[mine(j.table, j.ready)].push(j)
@@ -94,7 +94,7 @@ export function service(sittings, R, showers, falls = []) {
       for (const p of parties) { lay(p.j.table, p.set, p.set.map(() => k++)); const next = KINDS[p.j.sit.kind][p.j.course + 1]; p.j.sit.served = t; if (next && p.j.type !== 'again') { const ready = p.j.sit.a + next.after * MINUTE + (4 * R('cook', p.j.sit.id, p.j.course)) * MINUTE; if (ready < p.j.sit.z - 9 * MINUTE) todo.push({ type: 'course', table: p.j.table, sit: p.j.sit, ready: Math.max(ready, t + 60 * S), end: p.j.sit.z - 4 * MINUTE, course: p.j.course + 1, clear: next.clear }) } }
     }
     const chairWork = (j, mode) => { for (const k of chairsOf(j.table)) { const a = go(k, 1900, 'chairs', { chair: k, table: j.table }); chairs[k].push([Math.round(a + 450), mode]) } }
-    const putBack = table => { const c = table + 'c'; if (!chairs[c] || !third(table, t) && !out.has(c)) return; out.delete(c); go(c, 900, 'lift', { chair: c }); chairs[c].push([t, 'carried', me]); go(SEATS[c].home, 1200, 'lift', { carrying: 'chair', pace: .95 }); chairs[c].push([t - 1200, 'home']) }
+    const putBack = table => { const c = table + 'c'; if (!chairs[c] || !third(table, t) && !out.has(c)) return; out.delete(c); go(c, 900, 'lift', { chair: c }); chairs[c].push([t, 'carried', me]); go(SEATS[c].home, 1200, 'lift', { carrying: 'chair', pace: .75 }); chairs[c].push([t - 1200, 'home']) }
     if (!two) go('jamb', 20 * S, 'lean door')
     while (t < to) {
       todo.sort((a, b) => a.ready - b.ready); for (let i = todo.length - 1; i >= 0; i--) if (todo[i].end && todo[i].end < t) todo.splice(i, 1)

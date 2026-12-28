@@ -1,6 +1,6 @@
 // The weather. A day's weather is decided once, before the day is planned, so that people can react to it. No drawing here.
 import { stalls, TAILOR } from './place.js'
-import { at, hourOf, HOUR, MINUTE, between, chain, cut, place, smooth, clamp, lerp } from './move.js'
+import { at, hourOf, HOUR, MINUTE, STROLL, between, chain, place, took, smooth, clamp, lerp } from './move.js'
 const SEC = 1000, { cos, PI, hypot, max, min, floor } = Math
 
 // ================================================================ what sort of day
@@ -39,7 +39,7 @@ export function weatherAt(day, ms) {
 export function hurry(day, ms) {
   if (!day.rain) return 0
   const s = (ms - day.rain.from) / 1000 - 3, on = 2, long = 95, area = s <= 0 ? 0 : s < on ? s * s / (2 * on) : s < long ? s - on / 2 : s < long + on ? long - on / 2 + (s - long) - (s - long) ** 2 / (2 * on) : long
-  return area * 1.35 * 1000 * (1 - smooth(at(22), at(3, 50), ms))
+  return area * 2.5 * 1000 * (1 - smooth(at(22), at(3, 50), ms))
 }
 export const hurried = (day, ms) => day.rain && ms > day.rain.from + 4 * SEC && ms < day.rain.from + 99 * SEC
 // whoever would have set out in the rain has thought better of it, but for a few with umbrellas
@@ -106,17 +106,17 @@ export function downpour({ day, R, jobs, job, slots, SLOT, props, stall, enter, 
     function carryOut(v, c) {
       const { id, from, to, legs, n, kept, keptFrom, keptTo, open, ...o } = v; if (v.tent) o.open = open; const out = [], own = k => R('rain', id, k), again = l => l.walk ? { ...l } : { ...l, until: l.t1, from: undefined }, dry = l => l.pose === 'sit' && dryShod(v) && !covered(l.at) ? { ...again(l), pose: 'stand' } : again(l), tag = (w, k) => { if (w) { w.n = n + k; out.push(w) } }
       if (c.stay != null) { tag(chain(id, from, legs.map((l, i) => i < c.stay ? again(l) : i === c.stay ? { ...again(l), until: r1 + (.6 + 3 * own('stay')) * MINUTE } : again(l)), o), 0); return out }
-      const slow = v.who === 'woman' || o.kind, pace = slow ? lerp(1.9, 2.4, own('pace')) : lerp(2.4, 3.4, own('pace')), run = pace > 2.15 ? 1 : undefined, walk = v.pace ?? 1.2
+      const slow = v.who === 'woman' || o.kind, pace = slow ? lerp(1.9, 2.4, own('pace')) : lerp(2.4, 3.4, own('pace')), run = pace > 2.15 ? 1 : undefined, walk = v.pace ?? STROLL
       let gate = near([0, 40])[0], parts, spot = c.spot, end = 0
       if (!c.gone) { const { p, i } = c, g = p.leg, pos = [p.x, p.y]; parts = legs.slice(0, i).map(again); const list = near(pos); gate = list[pos[1] < 46 && own('gate') < .5 ? 0 : floor(own('gate') * 2.6)]
-        if (g.walk) { const d = p.walked - g.base; if (d > .4) parts.push({ ...g, line: cut(g.line, 0, d) }) } else parts.push({ ...again(g), until: max(g.t0 + 2500, c.notice) }); const bag = g.walk ? g.carry : legs[i + 1]?.carry ?? legs.at(-1).carry
+        if (g.walk) parts.push({ ...g, upto: c.notice }); else parts.push({ ...again(g), until: max(g.t0 + 2500, c.notice) }); const bag = g.walk ? g.carry : legs[i + 1]?.carry ?? legs.at(-1).carry
         let here = pos; if (c.kit) { if (hypot(pos[0] - c.kit.at[0], pos[1] - c.kit.at[1]) > .5) { parts.push({ line: between(pos, c.kit.at), pace, run }); here = c.kit.at } parts.push({ at: here, for: c.kit.packs, act: 'lay', face: c.kit.face, kit: 1 }) } else if (c.goods) parts.push({ at: pos, for: (15 + 13 * own('pack')) * SEC, act: 'lay', face: g.face })
         const off = between(here, spot ?? gate), step = off.length < 6; parts.push({ line: off, pace: step ? walk : pace, run: step ? undefined : run, carry: bag }); if (spot) parts.push({ at: spot, until: r1 + (.5 + 4.5 * own('stay')) * MINUTE, act: own('chat') < .4 ? 'talk' : 'watch', talk: 1, face: [spot[0] + 3 * (own('look') - .5), spot[1] - 7], pose: 'stand' }) }
       // the first thing of theirs that is still worth coming back for
-      let j = -1; if (c.again) j = legs.findIndex(l => !l.walk && l.t1 > max(c.back, l.t0) + 4 * MINUTE)
+      let j = -1; if (c.again) j = legs.findIndex(l => !l.walk && !l.idle && l.t1 > max(c.back, l.t0) + 4 * MINUTE)
       if (j >= 0) { const stop = legs[j], rest = legs.slice(j + 1).map(dry)
-        if (spot) { const L = between(spot, stop.at); parts.at(-1).until = max(stop.t0 - (L.length / walk + 1) * SEC, parts.at(-1).until); parts.push({ line: L, pace: walk }, dry(stop), ...rest) }
-        else { const L = between(gate, stop.at, .4 * (own('side') - .5)), long = (L.length / walk + .7) * SEC, w = chain(id, max(c.back, stop.t0 - long), [{ line: L, pace: walk, carry: legs[0].walk ? legs[0].carry : undefined }, ...(c.kit ? [{ at: stop.at, for: c.kit.sets, act: 'lay', face: c.kit.face, kit: 2 }] : []), dry(stop), ...rest], o); tag(w, .5) } }
+        if (spot) { const L = between(spot, stop.at); parts.at(-1).until = max(stop.t0 - took(L.length, walk) - 300, parts.at(-1).until); parts.push({ line: L, pace: walk }, dry(stop), ...rest) }
+        else { const L = between(gate, stop.at, .4 * (own('side') - .5)), long = took(L.length, walk), w = chain(id, max(c.back, stop.t0 - long), [{ line: L, pace: walk, carry: legs[0].walk ? legs[0].carry : undefined }, ...(c.kit ? [{ at: stop.at, for: c.kit.sets, act: 'lay', face: c.kit.face, kit: 2 }] : []), dry(stop), ...rest], o); tag(w, .5) } }
       else if (spot) parts.push({ line: between(spot, near(spot)[floor(own('gate2') * 4)]), pace: walk })
       if (parts) tag(chain(id, from, parts, o), 0); return out
     }
@@ -138,6 +138,6 @@ export function downpour({ day, R, jobs, job, slots, SLOT, props, stall, enter, 
   // ---- the few who are glad of it, and the men with brooms afterwards
   job(r0, () => { const far = hourOf(r0) > 6.5 && hourOf(r0) < 21, t = r0 + (2.2 + R('splash')) * MINUTE, long = min(r1 - t - 20 * SEC, (4 + 4 * R('splash long')) * MINUTE)
     if (far && long > MINUTE) for (let i = 0; i < 4; i++) { const p = [[-2.7, 27.2], [-1.2, 26.3], [.1, 27.6], [-1.5, 28.6]][i]; visit('splash' + i, [{ at: p, from: t + i * 2300, until: t + long + i * 1100, act: i === 3 ? 'clap' : 'dance', face: [-1.4, 27.5] }], { who: i === 2 ? 'girl' : 'boy', wet: 1, run: 1, gate: i % 2 ? 'S2' : 'S1', gate2: i % 2 ? 'S1' : 'S3', pace: 2.5, seed: R('splash', i) }) }
-    ;[[[-6.2, 29.4], [-1.6, 31.2]], [[3.4, 30.2], [-9.4, 35]]].forEach((s, i) => visit('after the rain' + i, s.map((p, k) => ({ at: p, ...(k ? {} : { from: r1 + (1.4 + i) * MINUTE }), for: (4 + 3 * R('mop', i, k)) * MINUTE, act: 'sweep', face: [p[0] + (i ? -5 : 5), p[1] - 2] })), { key: 'sweeper', wet: 1, carry: 'broom', pace: 1.1, gate: i ? 'E1' : 'W1', gate2: i ? 'E1' : 'W1' }))
+    ;[[[-6.2, 29.4], [-1.6, 31.2]], [[3.4, 30.2], [-9.4, 35]]].forEach((s, i) => visit('after the rain' + i, s.map((p, k) => ({ at: p, ...(k ? {} : { from: r1 + (1.4 + i) * MINUTE }), for: (4 + 3 * R('mop', i, k)) * MINUTE, act: 'sweep', face: [p[0] + (i ? -5 : 5), p[1] - 2] })), { key: 'sweeper', wet: 1, carry: 'broom', pace: .74, gate: i ? 'E1' : 'W1', gate2: i ? 'E1' : 'W1' }))
   })
 }

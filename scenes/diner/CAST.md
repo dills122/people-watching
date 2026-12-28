@@ -65,6 +65,7 @@ The rest work in threes: one at the counter, one at the stove, one at the tables
 
 - **An order** goes from table to pad, from pad to stove, from stove to plate. Nobody eats what has not been cooked. Follow one from start to finish.
 - **Paying.** Some hand Dot a bill and wait for change, some count out coins, and once in a while she waves the money away.
+- **The sidewalk.** Most people are in no hurry. They read the menu in the window, light a cigarette under the railway, look up at the sky, stop to talk, and wait for a bus that is late. Now and then somebody looks at his watch and does hurry.
 - **Trains** go over every few minutes by day and seldom at night. When one passes, look at the cups.
 - **The crosstown bus** stops beyond the taxi rank every quarter of an hour, and once an hour in the small hours. The people waiting are the ones who get on.
 - **The washing truck** goes by at about half past two in the morning, one night in four or so. The parked car is gone by then. For a while afterwards the wet street doubles everything in the window.

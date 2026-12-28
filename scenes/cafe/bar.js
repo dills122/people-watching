@@ -9,7 +9,7 @@ export const TRAY = { hatch1: [SPOTS.hatch1.x + .38, 14.99], hatch2: [SPOTS.hatc
 const pours = (h, r) => h < 10.6 ? ['cup', ...(r < .7 ? ['croissant'] : [])] : h < 15 ? [r < .4 ? 'wine' : r < .75 ? 'glassA' : 'cup'] : h < 18 ? [r < .3 ? 'cup' : r < .7 ? 'glassA' : 'glassP'] : [r < .35 ? 'wine' : r < .6 ? 'glassA' : r < .85 ? 'glassP' : 'snifter']
 export function bar(desk, drinkers, R) {
   // desk: spells at the hatches, already fixed, [from, to, hatch, acts]; drinkers: [{ id, place, a, b }]
-  const spells = desk.map(([a, b, h, acts]) => ({ a, b, place: BEHIND[h], acts: acts.map(q => ({ ...q, hatch: h })) })), counter = [], reach = (p, q) => p === q ? 0 : walkTime(p, q, 1) + 300
+  const spells = desk.map(([a, b, h, acts]) => ({ a, b, place: BEHIND[h], acts: acts.map(q => ({ ...q, hatch: h })) })), counter = [], reach = (p, q) => p === q ? 0 : walkTime(p, q, 1) + 1000
   const fit = (place, ready, dur) => { spells.sort((x, y) => x.a - y.a); let s = ready; for (let i = 0; i <= spells.length; i++) { const l = spells[i - 1], n = spells[i]; if (l) s = Math.max(s, l.b + reach(l.place, place)); if (!n || s + dur + reach(place, n.place) <= n.a) return s } return s }
   // Whoever stays long drinks more than one.
   const rounds = drinkers.flatMap(d => { const n = Math.max(1, Math.round((d.b - d.a) / (38 * MINUTE))); return Array.from({ length: n }, (_, i) => ({ ...d, a: d.a + (d.b - d.a) * i / n + (i ? 9 * S : 0), b: i < n - 1 ? d.a + (d.b - d.a) * (i + 1) / n - 4 * S : d.b })) })

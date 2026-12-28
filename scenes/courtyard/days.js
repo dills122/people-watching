@@ -10,13 +10,13 @@ export const WEEKDAY = {
   irene: '6:50 home | 8:15 g0.table | 9:20 g0.sink | 11:00 h0.sofa2 | 12:00 out | 12:40 g0.eat | 14:20 h0.sofa2 | 15:00 home | 16:30 h0.sofa2 | 18:10 g0.table | 18:50 home | 19:20 g0.sink | 22:20 h0.sofa2 | - home',
   carol: '7:10 home | 7:35 f0.sit eat | 7:55 f0.stand primp | 15:35 out | 17:10 f0.sit | 18:45 home | 20:35~roof roof.box | 21:50 f0.stand | - home',
   peggy: '7:00 f0.bed | 7:20 f0.stand primp | 7:50 g0.eat | 12:10 out | 12:47 g0.eat | 15:15 out | 15:45 home | 16:25 d3.stool | 17:40 f0.hoop | 18:50 home | 20:05 f0.hoop | 20:40 f0.sit | - f0.bed',
-  carmen: '6:10 home | 6:55 a1.walk | 8:40 home | 9:20 a1.crib | 11:00 out | 12:20 a1.walk | 13:30 a1.crib | 14:00 home | 14:30 a1.walk | 15:50 home | 16:40 a1.crib | 18:20 home | 18:45 a1.crib | 20:05 a1.walk | 20:25 a1.crib | 2:35 home | 3:25 a1.walk | - home',
-  angel: '9:40 home | 10:15 a1.stand | 13:20 home | 13:50 a1.crib | 15:55 home | 2:50 out | - home',
+  carmen: '6:10 home | 6:55 a1.walk | 8:40 home | 9:20 a1.crib | 11:00 out | 12:20 a1.walk | 13:30 a1.crib | 14:00 home | 14:30 a1.walk | 15:50 home | 16:40 a1.crib | 18:20 home | 18:45 a1.crib | 20:05 a1.walk | 20:25 a1.crib | 1:50 home | 2:30 a1.walk | - home',
+  angel: '9:40 home | 10:15 a1.stand | 13:20 home | 13:50 a1.crib | 15:55 home | 2:25 out | - home',
   kath: '5:50 home | 6:20 b1.stand | 15:05 out | 16:40 home | 18:15 b1.stand cook | 20:50 home | 21:10 b1.stand | 22:20 b1.stand read2 | - home',
   denny: '7:20 home | 7:50 b1.stand eatUp | 15:30 out | 17:20 yard.ball2 | 18:35 home | 21:05 land2.sill | - home',
   nora: '7:10 home | 7:45 b1.floor eat | 15:15 out | 17:50~rope yard.jump | 18:46 home | 20:10~rope yard.jump | 20:40 b1.floor | - home',
   teddy: '7:00 home | 7:40 b1.sill gaze | 14:45 out | 16:30 land1.rail | 18:30 home | 20:20 b1.sill | - home',
-  clay: '11:20 home | 11:50 c1.stand | 13:30 c1.bed | 16:00 out | 17:10 c1.stand | 18:30 home | 20:35 c1.sill | 21:00 c1.dress | 3:05 out | 3:40 c1.stand | - home',
+  clay: '11:20 home | 11:50 c1.stand | 13:30 c1.bed | 16:00 out | 17:10 c1.stand | 18:30 home | 20:35 c1.sill | 21:00 c1.dress | 3:20 out | 3:45 c1.stand | - home',
   ray: '7:10 home | 7:35 d1.mid drink | 17:45 out | 18:20 home | 18:42~record d1.mid | 20:35~dance d1.ray | 22:15 d1.mid | 22:45 d1.floor read | - home',
   lena: '8:30 home | 9:10 f4.vanity | 10:20 f4.stand | 10:40 f4.read | 12:50 home | 17:10 out | 18:05 f4.vanity | 18:42~record home | 20:35~dance d1.lena | 21:10 home | 22:10 f4.read | 22:35 f4.vanity | - home',
   julian: '7:20 home | 7:45 d1.floor eat | 15:25 out | 17:00 yard.ball1 | 18:30 d1.floor | 18:55 home | 19:52~lesson d3.stool | - home',
@@ -125,5 +125,5 @@ export const BREAKS = Object.fromEntries(Object.entries({
   'a2.l': 'a2.set mend|home|a2.set mend', 'a2.r': 'home|a2.stand dust|home', 'b2.stand': 'b2.door|land2.mid', 'b2.mirror': 'b2.door', 'c2.sew': 'c2.stand|c2.stand fold1|c2.fit drink', 'c2.stand': 'land2.r', 'd2.mother': 'd2.lay|home', 'd2.father': 'd2.win|home', 'd2.sit': 'd2.win|home', 'd2.stand': 'home', 'e2.chair': 'e2.pace|e2.stand', 'e2.read': 'e2.stand|e2.pace',
   'f2.cook': 'f2.sink|home', 'f2.stove': 'f2.sink|f2.sink', 'f2.eat': 'home', 'h2.table': 'h2.fry|h2.stand', 'h2.stand': 'h2.fry', 'a3.dry': 'a3.stand|a3.l tins', 'a3.wash': 'a3.l|a3.cook', 'a3.stand': 'a3.l', 'a3.cook': 'a3.l', 'b3.stand': 'b3.iron', 'b3.sofa': 'b3.iron|home', 'c3.sill': 'c3.floor|home', 'c3.bed': 'home', 'c3.stand': 'home', 'd3.teach': 'd3.win|d3.stand', 'd3.own': 'd3.stand|d3.win', 'd3.stand': 'd3.win',
   'e3.eatL': 'e3.stand|home', 'e3.eatR': 'e3.win|home', 'f3.desk': 'f3.stand', 'h3.win': 'h3.cook|h3.stand', 'h3.table': 'h3.win|h3.cook', 'a4.chair': 'a4.win|home', 'a4.stand': 'home', 'b4.bench': 'b4.look|home', 'c4.door': 'yard.chat1 gaze', 'e4.table': 'e4.stove|e4.r', 'e4.table2': 'e4.stand|home', 'e4.stove': 'e4.stand', 'f4.vanity': 'f4.stand|f4.mirror', 'f4.read': 'f4.mirror', 'h4.table': 'h4.shelf|h4.stand',
-  'yard.sweep': 'yard.bins|yard.sweep2', 'yard.tree': 'yard.wall', 'yard.watch': 'yard.wall', 'roof.feed': 'roof.loft|roof.loft', 'roof.a': 'roof.line', 'roof.b': 'roof.sit', 'land3.l': 'land3.sit|land3.r|b3.stand', 'land2.sill': 'land2.r|land2.l', 'land3.r': 'land3.sit', 'land1.rail': 'land1.l'
+  'yard.sweep': 'yard.sweep2', 'yard.tree': 'yard.wall', 'yard.watch': 'yard.wall', 'roof.feed': 'roof.loft|roof.loft', 'roof.a': 'roof.line', 'roof.b': 'roof.sit', 'land3.l': 'land3.sit|land3.r|b3.stand', 'land2.sill': 'land2.r|land2.l', 'land3.r': 'land3.sit', 'land1.rail': 'land1.l'
 }).map(([k, v]) => [k, v.split('|')]))

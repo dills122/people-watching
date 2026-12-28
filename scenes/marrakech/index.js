@@ -10,11 +10,25 @@ import { proj, stalls, CART, TAILOR, W, H, CX, HY, F, CAM } from './place.js'
 import { ATLAS, TOWN, GROUND } from './areas.js'
 const { sin, cos, PI, max, min, hypot, floor, exp } = Math
 
+const HAZE = .2 // how much of the glow round a lamp lies over whoever stands behind it. The rest lies on the ground, under everybody, or people would look like glass
+const NEARLY = .36, PAST = .2 // metres of depth over which one thing comes to be in front of another
 const CLOTH = ['#ffffff', '#efb795', '#f6dfa6', '#c4d2df', '#ffffff', '#cfd8b8', '#e6a48e'].map(density)
 
 // how lamplight falls away with distance, by the square of the distance in eighths
-const FALL = Float32Array.from({ length: 1602 }, (_, i) => 1 / (1 + (i / 8 / 7.5) ** 1.25))
+const FALL = Float32Array.from({ length: 1602 }, (_, i) => smooth(200, 130, i / 8) / (1 + (i / 8 / 7.5) ** 1.25))
 const STAIN = { dye: density('#7a86d0'), oil: density('#c0a890'), scorch: density('#a09090') }
+
+const LAMPS = 240, lampX = new Float64Array(LAMPS), lampZ = new Float64Array(LAMPS), lampI = new Float64Array(LAMPS)
+// Everything is painted from far to near: each thing is put in with its distance, and they are dealt out by it in two rounds, as one sorts cards.
+const depth = (() => {
+  let n = 0, keys = new Uint32Array(4096), one = new Uint16Array(4096), two = new Uint16Array(4096); const jobs = [], count = new Uint16Array(4097)
+  const deal = (from, to, shift) => { count.fill(0); for (let i = 0; i < n; i++) count[(keys[from ? from[i] : i] >> shift & 4095) + 1]++; for (let i = 1; i < 4097; i++) count[i] += count[i - 1]; for (let i = 0; i < n; i++) { const j = from ? from[i] : i; to[count[keys[j] >> shift & 4095]++] = j } }
+  return {
+    clear() { n = 0; jobs.length = 0 },
+    put(z, f) { if (n === keys.length) { const k = new Uint32Array(n * 2); k.set(keys); keys = k; one = new Uint16Array(n * 2); two = new Uint16Array(n * 2) } keys[n] = 16777215 - max(0, min(1048, z)) * 16000 | 0; jobs[n++] = f },
+    draw() { deal(null, one, 0); deal(one, two, 12); for (let i = 0; i < n; i++) jobs[two[i]]() }
+  }
+})()
 
 export async function mount(canvas, signal, { asset }) {
   const read = async name => { const r = await fetch(asset(name), { signal }); if (!r.ok) throw new Error('Missing ' + name); return r }, image = async name => createImageBitmap(await (await read(name)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), json = async name => (await read(name)).json()
@@ -43,15 +57,15 @@ export async function mount(canvas, signal, { asset }) {
     if (L.dark > .1) for (const p of people) if (p.carry === 'lantern' && p.y < 60) lamps.push({ X: p.x + .32 * p.dx + .16 * p.dy, Z: p.y + .32 * p.dy - .16 * p.dx - .06, h: .66, I: .3 * L.dark * smooth(60, 48, p.y), big: .3, small: 1, seed: p.seed })
     if (L.dark > .1) for (const p of people) if (p.kind === 'handcart' && p.lamp && p.y < 90) lamps.push({ X: p.x + (p.dx < 0 ? -.95 : .95) * pup.broad(p), Z: p.y - .3, h: .52, I: .42 * L.dark, big: .4, small: 1, seed: p.seed })
     for (const l of lamps) { l.now = l.I * flicker(l, t); if (n < 120) { lampData[n * 4] = l.X; lampData[n * 4 + 1] = l.Z; lampData[n * 4 + 2] = l.now; n++ } }
-    const reach = lamps.filter(l => l.now > .02)
+    const reach = lamps.filter(l => l.now > .02), lit_ = min(LAMPS, reach.length); for (let i = 0; i < lit_; i++) { const l = reach[i]; lampX[i] = l.X; lampZ[i] = l.Z; lampI[i] = l.now }
     // whoever sits under a cloth sits in its shade: look from chest height along the sun to where the canvas hangs
     const cloths = L.sunlight > .05 ? S.goods.filter(g => g.name === 'awning' && g.rise > .6 || g.tall && g.wide > .8 && g.name === 'parasol') : [], sunX = L.from[0] * min(9, L.cot), sunZ = L.from[1] * min(9, L.cot)
-    const under = (X, Z) => { for (const g of cloths) { const c = g.name === 'awning', h = c ? 1.7 : 1.5, u = X + sunX * h - g.x, w = Z + sunZ * h - g.y; if (c ? Math.abs(u) < 2.15 && Math.abs(w) < 1.35 : u * u + w * w < 1.7) return .12 } return 1 }
+    const under = (X, Z) => { let k = 1; for (const g of cloths) { const c = g.name === 'awning', h = c ? 1.7 : 1.5, u = X + sunX * h - g.x, w = Z + sunZ * h - g.y, inside = c ? min(2.3 - Math.abs(u), 1.5 - Math.abs(w)) : 1.45 - hypot(u, w); if (inside > 0) k = min(k, 1 - .88 * smooth(0, .3, inside)) } return k }
     const lightOn = (X, Z, only) => {
       let I = 0, dx = 0, dz = 0
-      for (const l of reach) { const a = l.X - X, b = l.Z - Z, d2 = a * a + b * b; if (d2 > 200) continue; const w = l.now * FALL[d2 * 8 + .5 | 0], d = Math.sqrt(d2) + .3; I += w; dx += w * a / d; dz += w * b / d }
+      for (let i = 0; i < lit_; i++) { const a = lampX[i] - X, b = lampZ[i] - Z, d2 = a * a + b * b; if (d2 > 200) continue; const w = lampI[i] * FALL[d2 * 8 + .5 | 0], d = Math.sqrt(d2) + .3; I += w; dx += w * a / d; dz += w * b / d }
       const g = hypot(dx, dz) + 1e-6, sun = sunOn(L, X, Z) * (cloths.length ? under(X, Z) : 1), lamp = min(1.2, I) * lampK, glow = .25 * smooth(-16, -3, L.elevation) * (1 - L.quiet)
-      dx /= g; dz /= g; const k = sun * 1.6 + lamp * 1.4 + glow + .02, sx = (sun * 1.6 * L.from[0] + glow * .8 + lamp * 1.4 * dx) / k, sz = (sun * 1.6 * L.from[1] + glow * .7 + lamp * 1.4 * dz) / k
+      const one = smooth(.04, .5, g / (I + 1e-6)); dx *= one / g; dz *= one / g; const k = sun * 1.6 + lamp * 1.4 + glow + .02, sx = (sun * 1.6 * L.from[0] + glow * .8 + lamp * 1.4 * dx) / k, sz = (sun * 1.6 * L.from[1] + glow * .7 + lamp * 1.4 * dz) / k
       return { dx: sx, back: smooth(.15, .75, sz), I: lamp, sun, lx: dx, lz: dz }
     }
     const setLand = u => { gl.uniform3fv(u.uShadeOD, L.shade[0]); gl.uniform4f(u.uShade, L.shade[1], L.shade[2], L.shade[3], 0); gl.uniform3f(u.uVeilOD, ...L.veil[0].map(v => v * L.veil[1])); gl.uniform4f(u.uSunK, L.sunlight, L.sun[1], L.sun[2], 0); gl.uniform1f(u.uLampK, lampK) }
@@ -64,21 +78,44 @@ export async function mount(canvas, signal, { asset }) {
     // ---- lamplight on the ground
     onto(lit); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE); { const u = use(P.lamp); gl.uniform1i(u.uNoise, 0) } pools.draw(lampData, n)
     // ---- people and things, far to near
-    pup.begin(); const items = [], put = (z, f) => items.push([z, f])
+    pup.begin(); depth.clear(); const put = depth.put
     const sunUp = L.sunlight > .02, moonUp = !sunUp && L.moonlight > .05 && wet < .05, mirror = wet > .05, dim = L.veil[0].map((v, i) => v * L.veil[1] + L.shade[0][i] * .3), from = moonUp ? L.moonFrom : L.from, cot = moonUp ? 1 / Math.tan(max(8, L.moon.elevation) * PI / 180) : min(9, L.cot), sx = -from[0] * cot, sz = -from[1] * cot, sunA = sunUp ? 1 : moonUp ? L.moonlight : 0
-    const ground = (X, Z, r) => pup.shade(X, Z, -r, -r * .5, r, r * .5, null, 0, 0, 0, 0, .95, 1)
+    // does the shadow of somebody at X, Z fall anywhere in the picture?
+    const falls = (X, Z, r) => { if (sunA) for (let k = 0; k <= 1.8; k += .3) { const x = X + sx * k, z = Z + sz * k; if (z < 8 || z > 170) continue; const s = F / z, u = CX + x * s; if (u + r * s > seen[0] && u - r * s < seen[1] && HY + CAM * s - r * CAM * s / z < H) return true } return false }
+    const ground = (X, Z, r, k = 1) => pup.shade(X, Z, -r, -r * .5, r, r * .5, null, 0, 0, 0, 0, .95 * k, 1)
     const slab = (X, Z, hw, hd, up, a, b = 0, kind = 2) => { const X2 = X + (sunA ? sx * up : 0), Z2 = Z + (sunA ? sz * up : 0); if (sunA && a) pup.shade(X2, Z2, -hw, -hd, hw, hd, null, 0, 0, a * sunA, 0, 0, kind); if (b) pup.shade(X, Z, -hw * 1.05, -hd * 1.1, hw * 1.05, hd * 1.1, null, 0, 0, 0, 0, b, 2) }
     const [left, right] = seen, away = (x, y, r) => { const s = F / y, X = CX + x * s; return X + r * s < left || X - r * s > right || HY + (CAM - 2.4) * s > H }
+    // what stands still, how deep into the picture, and how far to either side
+    const stands = [{ X: CART.X, at: CART.Z, w: 1.5 }, { X: CART.X + 1.15, at: CART.Z + .32, w: .3 }, { X: TAILOR.X, at: TAILOR.Z - .45, w: 2 }, { X: TAILOR.X, at: TAILOR.Z + 1.01, w: 2 }]
+    for (const s of S.stalls) { const q = stalls[s.n]; if (q.Z > 62) continue; if (s.cloth > 0) stands.push({ X: q.X, at: q.Z + .1, w: 1.7 }); if (s.canvas > 0) stands.push({ X: q.X, at: q.Z - .4, w: 2.2 }); if (s.bench) stands.push({ X: q.X, at: q.Z - .95, w: 1.5 }) }
+    for (const g of S.goods) if (!g.flat && g.y < 62) { if (g.name === 'awning') stands.push({ X: g.x, at: g.y - 1.1, w: 2.3 }); else if (pup.p[g.name]) stands.push({ X: g.x, at: g.y - (g.name === 'mast' ? -.05 : g.name === 'booth' ? .1 : g.tall ? -.02 : g.name === 'hurricane' ? .6 : g.name === 'fire' ? .6 : 0), w: pup.p[g.name].w / 2 * (g.wide ?? 1) + .15 }) }
+    const glows = []; for (const l of reach) { if (l.Z > 60) continue; const s = F / l.Z; glows.push({ X: l.X, at: l.Z - (l.small ? .5 : .55), s, r: (7 + s * .95) * l.big * 1.7 }) }
+    // everybody in rows, half a metre deep, so that each looks only at those near him
+    const rows = new Map(), row = y => floor(y * 2), none = [], fixed = new Map(); for (const g of stands) { const k = row(g.at), c = fixed.get(k); if (c) c.push(g); else fixed.set(k, [g]) } for (const q of people) if (q.y < 96 && !q.terrace) { const k = row(q.y), c = rows.get(k); if (c) c.push(q); else rows.set(k, [q]) }
     for (const p of people) {
-      if (p.terrace || away(p.x, p.y, p.kind ? 4 : 1.4)) continue
+      // somebody just out of the picture may still throw a shadow into it
+      const gone = p.terrace || away(p.x, p.y, p.kind ? 4 : 1.4); if (gone && (p.terrace || p.up || p.kind === 'bird' || !falls(p.x, p.y, p.kind ? 2.4 : .7))) continue
       if (p.kind) { vehicle(p, lightOn(p.x, p.y - (p.kind === 'handcart' || p.kind === 'cab' ? .8 : 0)), t, put, slab, ground, lampK); continue }
-      const look = lookOf(p), light = lightOn(p.x, p.y)
-      put(p.y, () => pup.person(p, look, light, t)); if (p.riding) continue
+      const look = lookOf(p), light = lightOn(p.x, p.y); let z = p.y, over
+      // Somebody who steps in front of a lamp, or past somebody else, does not do it from one frame to the next: for the last few inches he is painted behind and, more and more, in front as well.
+      // Only while he walks, though: whoever stands still is in front or behind, and never half and half.
+      const deep = p.walking && !p.riding && !p.up && p.y < 95 ? min(1, p.stride ?? 1) : 0; if (deep > .03) {
+        const NEAR = NEARLY * deep, BY = PAST * deep
+        for (const l of glows) if (Math.abs(p.y - l.at) < NEAR && Math.abs(p.x - l.X) * l.s < l.r + .4 * l.s) (over ??= []).push([l.at, smooth(NEAR, -NEAR, p.y - l.at)])
+        for (let k = row(p.y) - 1; k < row(p.y) + 2; k++) for (const g of fixed.get(k) ?? none) if (Math.abs(p.y - g.at) < NEAR && Math.abs(p.x - g.X) < g.w + .3) (over ??= []).push([g.at, smooth(NEAR, -NEAR, p.y - g.at)])
+        for (let k = row(p.y) - 1; k < row(p.y) + 2; k++) for (const q of rows.get(k) ?? none) { if (q.kind && q.kind !== 'bird' && q.kind !== 'dog' && !(q.team && q.team === p.team) && Math.abs(p.y - q.y) < NEAR && Math.abs(p.x - q.x) < (q.kind === 'cab' || q.kind === 'tank' ? 3.8 : 1.6)) { (over ??= []).push([q.y, smooth(NEAR, -NEAR, p.y - q.y)]); continue }
+          if (q === p || q.kind || q.terrace || q.riding || !(Math.abs(p.y - q.y) < BY) || !(Math.abs(p.x - q.x) < .72) || q.walking && (q.stride ?? 1) > .5 && (q.seed < p.seed || q.seed === p.seed && q.id < p.id)) continue; (over ??= []).push([q.y, smooth(BY, -BY, p.y - q.y)]) }
+      }
+      if (gone) over = null; else if (over) { for (const [at] of over) z = max(z, at + .001); const full = p.fade ?? 1; put(z, () => pup.person(p, look, light, t)); for (const [at, k] of over) if (k > .01) put(at - .001, () => pup.person(k > .99 ? p : { ...p, fade: full * k }, look, light, t)) }
+      else put(z, () => pup.person(p, look, light, t))
+      if (p.riding) continue
       // shadow: robe and head, tipped over on the ground
       if (!(p.up > .3)) { const ht = look.ht, low = p.pose === 'sit' ? p.low ?? 1 : p.pose === 'sleep' ? smooth(0, .4, p.low ?? 1) : 0, body = p.pose === 'sleep' && p.low > .7 ? null : pup.f[low > .7 ? 'sit-f' : 'djel-f0'], drop = .46 * low
-        ground(p.x, p.y, p.pose === 'sleep' && p.low > .7 ? .75 : low > .7 ? .5 : .3)
-        if (body) { const lay = (x, z, a, b) => { pup.shade(p.x, p.y, body.x * ht, -(body.y + body.h) * ht, (body.x + body.w) * ht, -body.y * ht, body, x, z, a, b, 0); if (p.y < 80) { const h = pup.f['turban-f']; pup.shade(p.x, p.y, h.x * ht, (.845 - drop - h.y - h.h) * ht, (h.x + h.w) * ht, (.845 - drop - h.y) * ht, h, x, z, a, b, 0) } }
-          if (sunA && light.sun + (moonUp ? 1 : 0) > .05) lay(sx, sz, sunA, 0); if (mirror && p.y < 75) { const tint = (od, more) => od.map((v, i) => [1, .985, .95][i] * Math.exp(-(v * .85 + more + dim[i] * (.8 - .7 * min(1, light.I)))) * wet), h = pup.f['turban-f']; pup.image(p.x, p.y, body.x * ht, -(body.y + body.h) * ht, (body.x + body.w) * ht, -body.y * ht, body, tint(look.robe, .12)); pup.image(p.x, p.y, h.x * ht, (.845 - drop - h.y - h.h) * ht, (h.x + h.w) * ht, (.845 - drop - h.y) * ht, h, tint(look.hat ?? look.skin, .2)) }
+        // on the way down the shadow of somebody standing shrinks, and gives way to that of somebody sitting
+        const sat = smooth(.4, .95, low), forms = body ? [[pup.f['djel-f0'], 1 - sat, 1 - drop / .845], [pup.f['sit-f'], sat, 1]].filter(q => q[1] > .02) : null
+        ground(p.x, p.y, p.pose === 'sleep' && p.low > .7 ? .75 : lerp(.3, .5, smooth(.5, .9, low)))
+        if (body) { const lay = (x, z, a, b) => { a *= p.here ?? 1; b *= p.here ?? 1; for (const [c, k, tall] of forms) pup.shade(p.x, p.y, c.x * ht, -(c.y + c.h) * ht * tall, (c.x + c.w) * ht, -c.y * ht * tall, c, x, z, a * k, b * k, 0); if (p.y < 80) { const h = pup.f['turban-f']; pup.shade(p.x, p.y, h.x * ht, (.845 - drop - h.y - h.h) * ht, (h.x + h.w) * ht, (.845 - drop - h.y) * ht, h, x, z, a, b, 0) } }
+          const lit = sunA && smooth(.01, .1, light.sun + (moonUp ? 1 : 0)); if (lit) lay(sx, sz, sunA * lit, 0); if (mirror && p.y < 75) { const tint = (od, more) => od.map((v, i) => [1, .985, .95][i] * Math.exp(-(v * .85 + more + dim[i] * (.8 - .7 * min(1, light.I)))) * wet), h = pup.f['turban-f']; pup.image(p.x, p.y, body.x * ht, -(body.y + body.h) * ht, (body.x + body.w) * ht, -body.y * ht, body, tint(look.robe, .12)); pup.image(p.x, p.y, h.x * ht, (.845 - drop - h.y - h.h) * ht, (h.x + h.w) * ht, (.845 - drop - h.y) * ht, h, tint(look.hat ?? look.skin, .2)) }
           if (L.dark > .15 && L.sunlight < .3) { const far = lerp(.6, 1.1, p.seed * 7 % 1) * (low > .7 ? .8 : 1), k = smooth(.06, .2, light.I), gx = lerp(-.62, -light.lx, k), gz = lerp(-.5, -light.lz, k); lay(gx * far, gz * far, 0, clamp(lerp(.6 * (1 - .8 * L.night), .55 + .45 * light.I, k)) * L.dark * (1 - .6 * wet)) } } }
     }
     // food stalls, at whatever stage of going up or coming down they have reached
@@ -96,27 +133,30 @@ export async function mount(canvas, signal, { asset }) {
     // what lies on the ground goes under everything that stands on it
     for (const g of S.goods) { if (away(g.x, g.y, 2.6)) continue; const l = lightOn(g.x, g.y - .6)
       if (g.flat) { if (g.al > .01 && g.y < 90) put(1000, () => pup.flat(g.name, g.x, g.y, g.size, l, g.al * (g.name === 'damp' ? .34 : g.name === 'sprinkled' ? .5 : g.name === 'stain' ? .5 : 1), g.x * 7 % 1 < .5 ? 1 : -1, STAIN[g.tint])); continue }
-      if (g.name === 'fire') { const f = still ? 0 : floor(t * 7 + g.x) % 3, k = g.glow * (still ? 1 : 1 + .12 * sin(t * 9.3 + g.x)); put(g.y - .6, () => { pup.thing('brazier', g.x, g.y, 0, l, { glow: 1, scale: .8 }); pup.thing('flame' + f, g.x, g.y, .27, l, { glow: 1, tall: .5 + .5 * k, scale: .75 }) }); ground(g.x, g.y, .3); continue }
-      if (g.name === 'awning') { put(g.y - 1.1, () => pup.thing('awning', g.x, g.y - 1, 0, g.glow ? { ...l, I: max(l.I, .8 * g.glow * lampK) } : l, { tall: (.18 + .82 * g.rise) * (1 + .06 * gusty * flap(t, g.x + g.y)), turn: .03 * gusty * flap(t * .8, g.y), al: smooth(0, .08, g.rise) })); if (g.rise > .2) slab(g.x, g.y, 2.1, 1.25, 2.3 * g.rise, .9, 0, 2); continue }
-      if (g.name === 'mast' || g.name === 'booth') { const c = pup.p[g.name], k = .08 + .92 * g.rise, mast = g.name === 'mast'; put(g.y - (mast ? -.05 : .1), () => pup.thing(g.name, g.x, g.y, 0, l, { tall: k, turn: mast ? (1 - g.rise) * .9 : .01 * gusty * flap(t, 3), d: 1 })); if (g.rise > .9 && sunA) pup.shade(g.x, g.y, c.x, -(c.y + c.h), c.x + c.w, -c.y, c, sx, sz, sunA, 0, 0); ground(g.x, g.y, mast ? .5 : 1.6); continue }
+      if (g.name === 'fire') { const f = still ? 0 : floor(t * 7 + g.x) % 3, k = g.glow * (still ? 1 : 1 + .12 * sin(t * 9.3 + g.x)); put(g.y - .6, () => { pup.thing('brazier', g.x, g.y, 0, l, { glow: 1, scale: .8 }); pup.thing('flame' + f, g.x, g.y, .27, l, { glow: 1, tall: .5 + .5 * k, scale: .75 }) }); ground(g.x, g.y, .3, smooth(0, .3, g.glow)); continue }
+      if (g.name === 'awning') { put(g.y - 1.1, () => pup.thing('awning', g.x, g.y - 1, 0, g.glow ? { ...l, I: max(l.I, .8 * g.glow * lampK) } : l, { tall: (.18 + .82 * g.rise) * (1 + .06 * gusty * flap(t, g.x + g.y)), turn: .03 * gusty * flap(t * .8, g.y), al: smooth(0, .08, g.rise) })); if (g.rise > .1) slab(g.x, g.y, 2.1, 1.25, 2.3 * g.rise, .9 * smooth(.1, .5, g.rise), 0, 2); continue }
+      if (g.name === 'mast' || g.name === 'booth') { const c = pup.p[g.name], k = .08 + .92 * g.rise, mast = g.name === 'mast'; put(g.y - (mast ? -.05 : .1), () => pup.thing(g.name, g.x, g.y, 0, l, { tall: k, turn: mast ? (1 - g.rise) * .9 : .01 * gusty * flap(t, 3), d: 1 })); if (g.rise > .8 && sunA) pup.shade(g.x, g.y, c.x, -(c.y + c.h), c.x + c.w, -c.y, c, sx, sz, sunA * smooth(.8, 1, g.rise), 0, 0); ground(g.x, g.y, mast ? .5 : 1.6); continue }
       const lamp = g.name === 'hurricane' ? { glow: g.glow, tall: 1 } : { glow: g.glow ?? 0 }
       put(g.y - (g.tall ? -.02 : g.name === 'hurricane' ? .6 : 0), () => pup.thing(g.name, g.x, g.y, 0, g.tall ? { ...l, back: l.back * .3 } : l, { ...lamp, turn: g.tall ? .06 * gusty * flap(t * .9, g.x + g.y) : 0, wide: g.wide ?? 1, reveal: g.reveal ?? 1, tint: g.tall ? CLOTH[g.cloth % CLOTH.length] : undefined }))
-      if (g.tall) slab(g.x, g.y, 1.15 * g.wide, 1.1 * g.wide, 2.1, .95, 0, 3); else ground(g.x, g.y, g.name === 'loaves' || g.name === 'hurricane' || g.name === 'soup' ? .35 : .9) }
+      if (g.tall) slab(g.x, g.y, 1.15 * g.wide, 1.1 * g.wide, 2.1, .95, 0, 3); else ground(g.x, g.y, g.name === 'loaves' || g.name === 'hurricane' || g.name === 'soup' ? .35 : .9, smooth(0, .6, g.reveal ?? 1)) }
     // the troupe's rope, with a dip under whoever is on it
-    { const up = S.goods.filter(g => g.name === 'mast' && g.rise > .995); if (up.length === 2) { const ink = density('#5f4634').map((v, i) => lerp(v, [.12, .42, 1.0][i], .85 * lampK * L.dark)), [A, B] = MASTS, on = people.find(p => p.along != null), P = (x, y, h) => proj(x, y, h), top = P(...A, TOP), end = P(...B, TOP), mid = on ? P(on.x, on.y, on.up) : P((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, TOP - .15), tie = (a, b, w, z) => put(z, () => { const x = b[0] - a[0], y = b[1] - a[1], n = hypot(x, y) || 1, nx = -y / n * w, ny = x / n * w; pup.push(a[0] - nx / 2, a[1] - ny / 2, x, y, nx, ny, null, 5, [0, 0, 0], ink, .92, 0, 0, 0, 0) }), far = max(A[1], B[1]) + .1; tie(top, mid, 1.9, far); tie(mid, end, 1.9, far); tie(P(A[0] - 3.6, A[1] - 1, 0), top, 1, A[1] - .9); tie(end, P(B[0] + 1.5, B[1] + 4.4, 0), 1, B[1] + 2) } }
+    { const up = S.goods.filter(g => g.name === 'mast' && g.rise > .995); if (up.length === 2) { const ink = density('#5f4634').map((v, i) => lerp(v, [.12, .42, 1.0][i], .85 * lampK * L.dark)), [A, B] = MASTS, on = people.find(p => p.along != null), P = (x, y, h) => proj(x, y, h), top = P(...A, TOP), end = P(...B, TOP), tie = (a, b, w, z) => put(z, () => { const x = b[0] - a[0], y = b[1] - a[1], n = hypot(x, y) || 1, nx = -y / n * w, ny = x / n * w; pup.push(a[0] - nx / 2, a[1] - ny / 2, x, y, nx, ny, null, 5, [0, 0, 0], ink, .92, 0, 0, 0, 0) }), far = max(A[1], B[1]) + .1; 
+        // it hangs a little by itself, and dips to a point under whoever is out on it
+        const u = on ? clamp(on.along, .001, .999) : .5, load = on ? smooth(0, .3, 4 * u * (1 - u)) : 0, sag = v => .6 * v * (1 - v) * (1 - load) + (on ? u * (1 - u) * (.1 + .6 * load) * min(v / u, (1 - v) / (1 - u)) : 0), at = [0, .125, .25, .375, .5, .625, .75, .875, 1]; if (on) at.push(u); at.sort((a, b) => a - b); let q = top; for (const v of at.slice(1)) { const r = P(lerp(A[0], B[0], v), lerp(A[1], B[1], v), TOP - sag(v)); if (r[0] - q[0]) tie(q, r, 1.9, far); q = r }
+         tie(P(A[0] - 3.6, A[1] - 1, 0), top, 1, A[1] - .9); tie(end, P(B[0] + 1.5, B[1] + 4.4, 0), 1, B[1] + 2) } }
     // smoke, leaning with the wind, and the bloom round every lamp
     const drift = -.35 - wind * 2.4, flat = 1 - .55 * wind, near = lampK
     for (const s of S.smoke) { if (away(s.X, s.Z, 5)) continue; const [bx, by, sc] = proj(s.X, s.Z, s.steam ? .8 : 1.4), N = s.steam ? 4 : s.Z > 90 ? 6 : 8, HH = (170 + 100 * s.seed) * s.k * (s.X > 17 ? .6 : 1) * flat + sc * (s.steam ? 1 : 3), life = s.steam ? 9 : 17
       for (let i = 0; i < N; i++) { const age = ((t / life + i / N + s.seed) % 1), id = floor(t / life + i / N + s.seed), y = by - age * HH, w = sc * .45 + age * 40 * s.k + sc * age * 1.1, x = bx + drift * age * age * 110 * s.k * (.6 + .8 * s.seed) + sin(age * 7 + s.X) * (5 + 14 * age) + (((id * 37.7 + i * 11.3) % 1) - .5) * w * .7
         const a = min(.8, (.62 * 11 / N * (1 - age) ** .8) * smooth(0, .06, age) * s.k * .82), hot = near * smooth(.4, 0, age), c = [lerp(lerp(.94, .9, L.dark), .99, hot), lerp(lerp(.92, .84, L.dark), .76, hot), lerp(lerp(.88, .88, L.dark), .5, hot)], dim = 1 - .42 * L.night * (1 - hot)
         put(s.Z - .5, () => pup.push(x - w, y - w, w * 2, 0, 0, w * 2, null, 4, [(id * 3.1 + i) % 31, (i * 7.7 + s.seed * 9) % 29, 0], [c[0] * dim, c[1] * dim, c[2] * dim], a, 0, 0, 0, 0)) } }
-    for (const l of reach) { const [x, y, sc] = proj(l.X, l.Z, l.h), r = (7 + sc * .95) * l.big * 1.7 * (.94 + .06 * l.now); put(l.Z - (l.small ? .5 : .55), () => pup.push(x - r, y - r, r * 2, 0, 0, r * 2, null, 3, [l.seed * 20, l.small ? 1 : 0, 0], [0, 0, 0], clamp(l.now * 1.3) * lerp(.35, 1, L.dark), 0, 0, 0, 0)) }
+    for (const l of reach) { const [x, y, sc] = proj(l.X, l.Z, l.h), r = (7 + sc * .95) * l.big * 1.7 * (.94 + .06 * l.now); const bloom = (z, part) => put(z, () => { const q = part > 0 ? r * .62 : r; pup.push(x - q, y - q, q * 2, 0, 0, q * 2, null, 3, [l.seed * 20, l.small ? 1 : 0, part], [0, 0, 0], clamp(l.now * 1.3) * lerp(.35, 1, L.dark), 0, 0, 0, 0) }), split = l.small && l.Z < 60; if (split) bloom(998, -HAZE); bloom(l.Z - (l.small ? .5 : .55), split ? HAZE : 0) }
     if (wet > .05) for (const l of reach) { const [x, y, sc] = proj(l.X, l.Z, 0), h = l.h * sc, w = (2.5 + sc * .2) * l.big * (l.small ? 2 : 1), long = h * 2.1 + 10 + sc * .5, a = clamp(l.now * 1.1) * wet * lerp(.25, .85, L.dark); put(999, () => pup.push(x - w, y - 2, w * 2, 0, 0, long, null, 7, [l.seed * 20, still ? 0 : t * .8, 0], [0, 0, 0], a, 0, 0, 0, 0)) }
     air(people, sky_, t, put, L, lightOn)
     if (S.devil) { const v = S.devil, N = 22; for (let i = 0; i < N; i++) { const q = i / (N - 1), a = t * (still ? 1.2 : 6.5) - i * 1.1, r = .25 + 1.05 * q * q + .15 * sin(t * 1.3 + i), [x, y, s] = proj(v.X + cos(a) * r + .5 * q * sin(t * .7 + q * 3), v.Z + sin(a) * r * .5, v.h * q ** .8), w = s * (.55 + .8 * q) * (i ? 1 : 1.8); put(v.Z - .5 * sin(a), () => pup.push(x - w, y - w * (i ? .8 : .4), w * 2, 0, 0, w * (i ? 1.6 : .8), null, 4, [i * 3 % 31, i * 7 % 29, 0], [.8, .56, .35], .95 * v.k * (1 - .7 * q), 0, 0, 0, 0)) } }
     // the braid the tailor's boy holds out
     if (people.some(p => p.key === 'apprentice' && !p.walking) && S.tailor.open) put(TAILOR.Z - .5, () => { for (let i = 0; i < 3; i++) { const a = proj(TAILOR.X - 1.55, TAILOR.Z - .3, 1.02 + i * .05), b = proj(TAILOR.X - .1, TAILOR.Z, 1.18 + i * .02); pup.push(a[0], a[1] - .5, b[0] - a[0], b[1] - a[1], 0, 1.1, null, 5, [0, 0, 0], density(['#f7c04a', '#e85a34', '#fff0d0'][i]), .9, 0, 0, 0, 0) } })
-    items.sort((p, q) => q[0] - p[0]); for (const [, f] of items) f()
+    depth.draw()
     terrace(people, L, t, lampK)
     // ---- shadows
     onto(shadow); gl.clear(gl.COLOR_BUFFER_BIT); gl.blendEquation(gl.MAX); { const u = use(P.cast); gl.uniform1i(u.uNoise, 0); gl.uniform1i(u.uPig, 1); gl.uniform4fv(u.uView, view) } casts.draw(pup.cast, pup.casts); gl.blendEquation(gl.FUNC_ADD)
@@ -147,7 +187,9 @@ export async function mount(canvas, signal, { asset }) {
   }
   // Everything that rolls or goes on four legs or flies, from the same list as the people.
   function vehicle(p, l, t, put, slab, ground, lampK) {
-    const { x, y } = p, d = p.kind === 'bird' ? p.d : p.dx < 0 ? -1 : 1, b = { ...p, d }; b.wide = p.kind === 'cab' ? 1 : pup.broad(p)
+    // painted from one side or the other, so when it comes round the one melts into the other
+    if (p.was) { const [d, k] = p.was, still_ = () => {}; vehicle({ ...p, d, was: null }, l, t, (z, draw) => put(z, () => pup.faded(1 - smooth(.4, 1, k), draw)), still_, still_, lampK); vehicle({ ...p, was: null }, l, t, (z, draw) => put(z, () => pup.faded(smooth(0, .6, k), draw)), slab, ground, lampK); return }
+    const { x, y } = p, d = p.d ?? (p.dx < 0 ? -1 : 1), b = { ...p, d }; b.wide = p.kind === 'cab' ? 1 : pup.broad(p)
     if (p.kind === 'bird') { const s = F / y, c = p.h > .02 ? 'bird' + (1 + (p.flap ? 1 : 0)) : 'bird0'; put(y, () => pup.thing(c, x, y, p.h + .045, l, { d, scale: .92 })); if (p.h < 4 && s > 14) ground(x, y, .13); return }
     if (p.kind === 'dog') { const low = p.pose === 'sleep' ? smooth(.3, 1, p.low) : 0; put(y, () => { if (low < 1) pup.beast('dog', b, l, t, 1 - low); if (low > 0) pup.thing('dogsleep', x, y, 0, l, { al: low }) }); ground(x, y, .35); return }
     if (p.kind === 'cycle') { const look = lookOf(p); put(y, () => pup.cycle(b, look, l, t)); slab(x, y, .8, .12, .5, .9, .6); return }

@@ -34,9 +34,9 @@ export async function mount(canvas, signal, { asset, motion }) {
       if (F[11]) { G.into(T.live); gl.clear(gl.DEPTH_BUFFER_BIT); gl.uniform1i(P.shade.u.uWhich, 0); R.draw(P.shade, bodies, b => b.far < 27, 2) }
       if (F[77]) { G.into(T.shut); gl.clear(gl.DEPTH_BUFFER_BIT); gl.uniform1i(P.shade.u.uWhich, 1); R.draw(P.shade, bodies, b => b.far < 14.4, 2) }
       gl.disable(gl.POLYGON_OFFSET_FILL); R.ready()
-      R.ink(bodies); gl.enable(gl.DEPTH_TEST); G.into(T.ghost); gl.clearBufferfv(gl.COLOR, 0, zero); gl.clearBufferfv(gl.DEPTH, 0, [1]); gl.useProgram(P.mesh.p); gl.uniform1f(P.mesh.u.uMir, 1); R.draw(P.mesh, bodies, b => b.far < 24 && !b.high, 2)
-      still.touches(touches, nt)
-      G.into(R.main()); R.ready(); still.back(k, mix, R.ghost, R.shut)
+      R.ink(bodies); gl.enable(gl.DEPTH_TEST); G.into(T.ghost); gl.clearBufferfv(gl.COLOR, 0, zero); gl.clearBufferfv(gl.DEPTH, 0, [1]); gl.useProgram(P.mesh.p); gl.uniform1f(P.mesh.u.uMir, 1); R.draw(P.mesh, bodies, b => (b.far < 24 || b.person && b.seen && b.far < 42) && !b.high, 2)
+      still.touches(touches, nt); still.veil(R.shut)
+      G.into(R.main()); R.ready(); still.back(k, mix, R.ghost)
       R.ready(); gl.useProgram(P.mesh.p); gl.uniform1f(P.mesh.u.uMir, 0); R.draw(P.mesh, bodies, seen)
       gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
       R.brush()
