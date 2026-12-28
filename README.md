@@ -23,7 +23,7 @@ These paintings don't loop and they don't wait for you. When it's ten past seven
 
 Open one and leave it open. Every place has its regulars, and **Who's who** tells you who to look for and when they turn up. If you'd rather not wait, **Another time** jumps to a snowfall, a wedding, a power cut or four in the morning, and the speed slider lets a day go by in just over a minute. **Now** brings you back to your own clock. On a phone, swipe to look around.
 
-Press **Music** and each place plays its own: quiet, slow and made up as it goes, so it never loops. It keeps playing if you go and do something else.
+Press **Music** and each place plays its own: quiet, slow and made up as it goes, so it never loops. It starts low, to be left on in the background, and the slider beside it turns it up or down.
 
 ![The same six places at half past six, half past twelve, half past five and ten at night](docs/images/day.jpg)
 
