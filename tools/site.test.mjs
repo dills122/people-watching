@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
+import { chance } from '../jam/music.js'
 import { pictures } from '../site/clock.js'
 import { scenes } from '../site/scenes.js'
 const out = resolve(import.meta.dirname, '../_site'), read = name => readFileSync(join(out, name), 'utf8'), has = name => assert.ok(existsSync(join(out, name)) && statSync(join(out, name)).size > 0, name + ' is missing')
@@ -19,6 +20,14 @@ for (const { id, days, times } of scenes) test(`${id} can go to every moment it 
   const scene = await import(join(out, 'paintings', id + '.js')), today = scene.local(scene.now()).day
   for (const [name, day, clock] of [...days.map(d => [d[0], d[2], d[3]]), ...times.map(t => [t[0], today, t[1]])]) {
     const time = scene.at(day, clock), l = scene.local(time), [h, m] = clock.split(':'); assert.equal(Math.round(l.hour * 60), h * 60 + +m, name); assert.ok(scene.build().at(time), name)
+  }
+})
+for (const { id } of scenes) test(`${id} has music for every hour, and the same music for the same minute`, async () => {
+  const { music, build, at } = await import(join(out, 'paintings', id + '.js')), world = build(), voices = Object.keys(music.voices); assert.ok(music.title && voices.includes(music.lead))
+  for (const clock of ['04:20', '08:00', '13:00', '19:00', '23:30']) {
+    const from = at(60, clock), write = () => { const random = chance('test', world.at(from)), all = []; let last, time = 0; for (let n = 0; n < 40; n++) { const frame = world.at(from + Math.floor(time * 1000)); last = music.phrase({ n, random, frame, hour: frame.local.hour, last }); time += last.seconds; all.push([last.seconds, last.notes]) } return all }
+    const all = write(); assert.deepEqual(all, write()); assert.ok(all.some(([, notes]) => notes.some(x => x.voice === music.lead)), 'no tune at ' + clock)
+    for (const [seconds, notes] of all) { assert.ok(seconds >= 3 && seconds <= 45); for (const x of notes) assert.ok(voices.includes(x.voice) && x.at >= 0 && x.at < seconds && x.seconds > 0 && x.pitch >= 24 && x.pitch <= 96 && x.loud > 0 && x.loud <= 1, JSON.stringify(x)) }
   }
 })
 test('words can be read in every light', () => {

@@ -16,6 +16,7 @@ for (const { id } of scenes) {
       import definition from './scenes/${id}/world.js'
       import { buildWorld, instant, localTime, worldTime } from './jam/runtime.js'
       export { mount } from './scenes/${id}/index.js'
+      ${existsSync(join(folder, 'music.js')) ? `export * as music from './scenes/${id}/music.js'` : ''}
       const manifest = ${JSON.stringify(manifest)}
       export const build = () => buildWorld(manifest, definition), now = () => worldTime(manifest)
       export const at = (day, clock) => instant(manifest, day, clock), local = time => localTime(manifest, time)` },
