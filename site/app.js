@@ -1,3 +1,4 @@
+import { play } from '../jam/music.js'
 import { date, fromClock, light, picture, short, words } from './clock.js'
 import { find, scenes, slug } from './scenes.js'
 
@@ -5,6 +6,29 @@ const $ = id => document.getElementById(id), body = document.body, still = match
 const rates = [[1, 'Real time'], [5, '5 times'], [20, '20 times'], [60, 'A minute a second'], [300, '5 minutes a second'], [1200, '20 minutes a second']]
 const home = 'People Watching'
 let open, run = 0
+
+// ---- Music: off until asked for, then remembered. It plays on while the page is out of sight.
+let sound, tune, wanted = false, since = 0
+try { wanted = localStorage.getItem('music') === 'on' } catch {}
+function wake() { // browsers only allow sound after a click or a key
+  if (!wanted) return
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback' } catch {} // or an iPhone's silent switch mutes it
+  if (!sound) { sound = new AudioContext({ latencyHint: 'playback' }); since = performance.now(); sound.onstatechange = () => { if (heard()) since = performance.now(); listen() } }
+  if (sound.state !== 'running') sound.resume().catch(() => {}); listen()
+}
+const heard = () => wanted && sound?.state === 'running'
+function listen() {
+  const music = open?.music; $('music').hidden = !music; $('music').setAttribute('aria-pressed', heard())
+  if (tune && (!wanted || tune.music !== music)) { const old = tune; tune = undefined; old.stop(); setTimeout(() => { if (!tune) sound.suspend() }, 15_000) }
+  if (wanted && music && sound && !tune) { sound.resume().catch(() => {}); tune = { music, ...play(sound, music, { seed: open.scene.id, frame: open.frame }) } }
+  body.dataset.music = tune ? open.scene.id : ''
+}
+$('music').onclick = () => { // on a later visit the same tap that wakes the sound may land here: it means on, not off
+  wanted = !(heard() && performance.now() - since > 500); try { localStorage.setItem('music', wanted ? 'on' : 'off') } catch {}
+  listen()
+}
+for (const kind of ['click', 'touchend', 'keydown']) addEventListener(kind, wake)
+document.addEventListener('visibilitychange', () => { if (!document.hidden && tune) sound.resume().catch(() => {}) })
 
 // ---- The front page: the hour, and each place as it looks about now
 let shown
@@ -20,7 +44,7 @@ front(); setInterval(front, 1000)
 function route() {
   const found = find(location.hash)
   if (!found) {
-    const from = open?.scene; run++; open?.close(); open = undefined; $('painting').hidden = true; $('home').hidden = false; document.title = home; front()
+    const from = open?.scene; run++; open?.close(); open = undefined; listen(); $('painting').hidden = true; $('home').hidden = false; document.title = home; front()
     if (location.hash === '#about') $('about').scrollIntoView(); else if (from) document.querySelector(`#wall a[href="#${from.slug}"]`)?.focus()
     return
   }
@@ -29,7 +53,7 @@ function route() {
 }
 async function show({ scene, moment }) {
   const mine = ++run, i = scenes.indexOf(scene), other = n => scenes[(i + n + scenes.length) % scenes.length]
-  open?.close(); open = { scene, close() {} }
+  open?.close(); open = { scene, close() {} }; listen()
   $('home').hidden = true; $('painting').hidden = false; document.title = `${scene.title} · ${home}`; scrollTo(0, 0)
   $('title').innerHTML = `${scene.title}<small>${scene.place}</small>`; $('title').focus({ preventScroll: true }); $('clock').textContent = ''; body.dataset.light = light(new Date().getHours())
   for (const [id, n, arrow] of [['before', -1, '←'], ['after', 1, '→']]) { $(id).href = '#' + other(n).slug; $(id).textContent = arrow; $(id).title = other(n).title; $(id).setAttribute('aria-label', (n < 0 ? 'Previous: ' : 'Next: ') + other(n).title) }
@@ -92,6 +116,7 @@ async function start(scene, moment, entry, mine) {
     view.addEventListener('pointermove', m => { view.scrollLeft = from - (m.clientX - x) }, { signal: done.signal }); for (const end of ['pointerup', 'pointercancel']) view.addEventListener(end, () => done.abort(), { signal: done.signal })
   }, { signal })
 
+  Object.assign(open, { music: entry.music, frame: () => world.at(time()) }); listen()
   fit(); $('note').textContent = ''; canvas.classList.add('on'); body.dataset.ready = scene.id
   if (view.classList.contains('wide') && !hinted) { $('hint').hidden = false; view.addEventListener('scroll', () => setTimeout(() => { hinted = true; $('hint').hidden = true }, 700), { signal, once: true }) }
 }
@@ -129,6 +154,7 @@ if (document.fullscreenEnabled) { $('full').hidden = false; $('full').onclick = 
 addEventListener('keydown', e => {
   if ($('painting').hidden || e.altKey || e.ctrlKey || e.metaKey) return
   if (e.key === 'Escape') { if (!$('panel').hidden) shut(); else if (!document.fullscreenElement) location.hash = '' }
+  if (e.key === 'm' && open?.music && !e.target.closest('input')) $('music').click()
   const step = { ArrowLeft: 'before', ArrowRight: 'after' }[e.key]
   if (step && !e.target.closest('input, #view.wide, #panel')) location.hash = $(step).hash
 })

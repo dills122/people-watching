@@ -23,6 +23,8 @@ These paintings don't loop and they don't wait for you. When it's ten past seven
 
 Open one and leave it open. Every place has its regulars, and **Who's who** tells you who to look for and when they turn up. If you'd rather not wait, **Another time** jumps to a snowfall, a wedding, a power cut or four in the morning, and the speed slider lets a day go by in just over a minute. **Now** brings you back to your own clock. On a phone, swipe to look around.
 
+Press **Music** and each place plays its own: quiet, slow and made up as it goes, so it never loops. It keeps playing if you go and do something else.
+
 ![The same six places at half past six, half past twelve, half past five and ten at night](docs/images/day.jpg)
 
 ## How the jam worked
@@ -64,7 +66,7 @@ npm run preview -- cafe
 | `tools/build.mjs` | Builds everything into `_site`, which is what GitHub Pages serves |
 | `BRIEF.md` | What the painters were told |
 
-`npm run check` runs every test, the way GitHub does before the site is updated. `npm run pace -- cafe` says how fast people walk and how often they stop, and `npm run pops -- cafe 17:00` finds anything that jumps between two frames. Repainting the layers (`npm run bake -- cafe`) needs a Mac with Chrome.
+`npm run check` runs every test, the way GitHub does before the site is updated. `npm run pace -- cafe` says how fast people walk and how often they stop, and `npm run pops -- cafe 17:00` finds anything that jumps between two frames. `npm run listen -- cafe 19:00` records ninety seconds of the music, draws its score and checks that it's soft enough. Recording and repainting the layers (`npm run bake -- cafe`) need a Mac with Chrome.
 
 ## Credits
 
