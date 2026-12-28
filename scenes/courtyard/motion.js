@@ -1,6 +1,7 @@
 // From one thing to the next: sitting down, getting up, turning, reaching for a cup and putting it back.
 // world.js says how far along each of these someone is (0 to 1); this turns that into a body. No clocks in here.
-import { ACTS } from './acts.js'
+import { acting, ACTS } from './acts.js'
+import { yawOf } from './figure.js'
 import { ROOMS, F, LAND, FL } from './place.js'
 import { SPOTS } from './spots.js'
 const D = Math.PI / 180, clamp = v => Math.min(1, Math.max(0, v)), lerp = (a, b, t) => a + (b - a) * t
@@ -11,7 +12,7 @@ const hump = k => Math.sin(Math.PI * clamp(k))
 const REST = { s: { lean: 1, tilt: 0, legN: [-3, -3], legF: [4, 2], armN: [6, 16], armF: [-3, 12] }, f: { lean: 0, tilt: 0, legN: [-5, -4], legF: [6, 2], armN: [-10, -16], armF: [10, 16] } }
 const SEAT = { s: { lean: -2, tilt: 0, legN: [84, 6], legF: [78, 14], armN: [26, 72], armF: [32, 78] }, f: { lean: 0, tilt: 0, legN: [-14, -4], legF: [14, 4], armN: [-18, 22], armF: [18, -22] } }
 const OUT = { lean: 22, tilt: -8, armN: [44, 84], armF: [56, 96] } // leaning on a sill
-const ANGLES = ['lean', 'tilt', 'swing', 'dx', 'dy', 'drop'], LIMBS = ['armN', 'armF', 'legN', 'legF']
+const ANGLES = ['lean', 'tilt', 'swing', 'dx', 'dy', 'drop', 'look'], LIMBS = ['armN', 'armF', 'legN', 'legF']
 function blend(a, b, k) {
   if (k <= 0) return a; if (k >= 1) return b
   const o = k < .5 ? { ...b, ...a } : { ...a, ...b }; if (k < .5) for (const n in b) if (!(n in a)) delete o[n]
@@ -29,63 +30,78 @@ const clamp1 = v => Math.min(1, Math.max(-1, v)), foot = (x, y, a, S, d) => [x +
 // Where a hand goes for what it needs: a table top if there is one in reach, else a bag or basket on the floor by the chair.
 export const LAY = {
   'e0.w': [64, -36], 'e0.e': [88, -36], 'd2.father': [72, -34], 'd2.nonna': [160, -34], 'd2.sit': [126, -34], 'd2.kid1': [92, -33], 'd2.kid2': [116, -33], 'a3.dry': [116, -32], 'a3.stand': [116, -32], 'c2.stand': [44, -34], 'h2.table': [18, -21], 'h2.stand': [22, -21], 'h3.table': [16, -24], 'h3.stand': [20, -23], 'h4.table': [24, -24], 'h4.stand': [22, -24],
-  'e4.table': [42, -27], 'e4.table2': [50, -27], 'e4.stand': [58, -27], 'e3.eatL': [54, -12], 'e3.eatR': [94, -12], 'g0.eat': [42, -27], 'f3.desk': [98, -37], 'f3.stand': [84, -36], 'f2.eat': [106, -33], 'e2.read': [106, -28], 'd0.brew': [56, -36], 'b3.stand': [76, -35], 'c3.stand': [66, -33], 'c1.stand': [68, -37], 'b1.stand': [60, -40], 'b2.stand': [66, -30], 'a4.stand': [106, -26], 'c2.sew': [44, -34], 'f1.eat': [104, -78], 'd3.stand': [146, -52]
+  'e2.chair': [113, -54], 'e4.table': [42, -27], 'e4.table2': [50, -27], 'e4.stand': [58, -27], 'e3.eatL': [54, -12], 'e3.eatR': [94, -12], 'g0.eat': [42, -27], 'f3.desk': [98, -37], 'f3.stand': [84, -36], 'f2.eat': [106, -33], 'e2.read': [106, -28], 'd0.brew': [56, -36], 'b3.stand': [76, -35], 'c3.stand': [66, -33], 'c1.stand': [68, -37], 'b1.stand': [60, -40], 'b2.stand': [66, -30], 'a4.stand': [106, -26], 'c2.sew': [44, -34], 'f1.eat': [104, -78], 'd3.stand': [146, -52]
 }
 // What can be picked up, and what it looks like lying there. Everything else someone does needs only their hands.
-export const PORTABLE = { drink: 'mug', coffee: 'mug', read: 'book', read2: 'book', eatUp: 'bowl', paper: 'paper', knit: 'wool', dust: 'cloth', serve: 'bowl', comics: 'comic', popcorn: 'bowl', water: 'can', write: 'pen', proof: 'pen', homeworkT: 'pen', cards: 'deck', cardsE: 'deck', eat: 'fork', supper: 'fork', tins: 'tin', mend: 'hammer', fold1: 'cloth', pack: 'cloth', dry: 'plate', radio: 'radio', offer: 'flowers' }
+export const PORTABLE = { drink: 'mug', coffee: 'mug', read: 'book', read2: 'book', eatUp: 'bowl', paper: 'paper', knit: 'wool', dust: 'cloth', serve: 'bowl', comics: 'comic', popcorn: 'bowl', water: 'can', write: 'pen', proof: 'pen', homeworkT: 'pen', cards: 'deck', cardsE: 'deck', eat: 'fork', supper: 'fork', mend: 'hammer', fold1: 'cloth', pack: 'cloth', dry: 'plate', radio: 'radio', offer: 'flowers',
+  baby: 'baby', baby2: 'baby', phone: 'phone', call: 'phone', feed: 'spoon', cook: 'spoon', serveBowl: 'bowl', smoke: 'smoke', measure: 'tape', rehearse: 'sheet', sing: 'sheet', herald: 'sheet', play: 'toy', paint: 'brush', bubbles: 'bubbles', plane: 'toy', iron: 'iron', humiron: 'iron', squeegee: 'rag', post: 'letter', comb: 'comb', scrub: 'soap', roller: 'roller', roller2: 'roller', toast: 'glass', toast2: 'glass', toastF: 'glass', cardsF: 'deck', cards2: 'deck', hang: 'cloth', hangup: 'cloth', melon: 'melon', trumpet: 'horn', trumpetUp: 'horn', mix: 'spoon', loadUp: 'cloth', load: 'cloth', tins: 'tin', hoop: 'hoop' }
+// What people bring with them to do it, and take away again.
+export const BRINGS = new Set(['sweep', 'humsweep', 'shovel', 'ash', 'accordion'])
 
-// Someone at rest, on their way into it or out of it. s: stance from world.js { turn, sit, hold, act, v, d, lay }.
+// Turning. Someone's bearing is a number that goes round: 0 facing right, 1 toward us and a little right, 2 toward us and a little left,
+// 3 facing left, 4 and 5 away from us, 6 is 0 again. figure.js can draw every point between, so nobody ever changes in one frame.
+export const bearing = (view, d = 1) => view === 'f' ? d < 0 ? 2 : 1 : view === 'b' ? d < 0 ? 4 : 5 : typeof view === 'number' ? view < 0 ? 3 : 0 : d < 0 ? 3 : 0
+export const between = (a, b) => { const q = ((b - a) % 6 + 9) % 6 - 3; return Math.abs(q) === 3 ? a % 6 === 3 ? -3 : 3 : q } // the short way round; between left and right, past us
+export function facing(psi) { const q = (psi % 6 + 6) % 6; return q <= 1.5 ? { d: 1, y: q } : q <= 3 ? { d: -1, y: 3 - q } : q <= 4.5 ? { d: -1, y: 3 - q } : { d: 1, y: q - 6 } }
+const aside = y => Math.min(1, Math.abs(y)) // 0 seen from the side, 1 from the front or the back
+
+// Someone at rest, on their way into it or out of it. p: stance from world.js { turn, sit, hold, act, from, d }.
 function settled(p, who, t, x, y, spot) {
-  const S = who.S * p.k, d = p.d < 0 ? -1 : 1, r = p.room && ROOMS[p.room], act = (ACTS[p.doing] || ACTS.stand)(t, { ...who, dir: d }, p), view = act.v || 's', seat = spot.seat != null, over = spot.layer === 'over' && spot.room !== 'c1' && spot.room !== 'c4'
+  const S = who.S * p.k, d0 = p.d < 0 ? -1 : 1, r = p.room && ROOMS[p.room], act = acting(p, t, { ...who, dir: d0 }), view = act.v || 's', goal = bearing(view, d0), seat = spot.seat != null, over = spot.layer === 'over' && spot.room !== 'c1' && spot.room !== 'c4'
+  const way = p.turn < 1 && p.from !== undefined ? between(p.from, goal) : 0, ahead = way ? facing(p.from + way * ease(p.turn * 1.3)) : null, now = facing(way ? p.from + way * ease((p.turn - .12) / .88) : goal), d = now.d, q = aside(now.y), flat = view === 's' ? 's' : 'f'
   const floor = r ? r.at(spot.stand, F) : [spot.stand, spot.y], from = [floor[0], floor[1] - .515 * S], to = seat ? r ? r.at(spot.u, spot.seat) : [spot.x, y - spot.seat] : from, k = seat ? ease(p.sit) : 0
-  const hip = [lerp(from[0], to[0], k), lerp(from[1], to[1], k * k * (1.6 - .6 * k))], sat = over ? { ...SEAT[view === 's' ? 's' : 'f'], ...OUT } : SEAT[view === 's' ? 's' : 'f'], rest = seat ? blend(REST[view === 's' ? 's' : 'f'], sat, k) : REST[view === 's' ? 's' : 'f']
+  const hip = [lerp(from[0], to[0], k), lerp(from[1], to[1], k * k * (1.6 - .6 * k))], seated = blend(SEAT.s, SEAT.f, q), sat = over ? { ...seated, ...OUT } : seated, idle = blend(REST.s, REST.f, q), held = p.carried && holding(PORTABLE[p.doing] || p.doing, q, now.y), rest = seat ? blend(idle, sat, k) : idle
   // the hands: to the thing, then up with it into whatever they are doing
-  let pose, own = p.act, has = true
-  const flip = act.farOver === undefined ? {} : { farOver: act.farOver }
-  if (p.reach && PORTABLE[p.doing]) {
-    has = p.hold > .5; const lay = LAY[p.place], g = lay && r ? r.at(...lay) : seat ? [hip[0] + d * 26, (r ? r.sill : y) + 6] : [hip[0] + d * 24, hip[1] - 2], far = Math.abs(g[0] - hip[0]) / S, ln = Math.min(46, 6 + far * 34 + Math.max(0, g[1] - hip[1]) / S * 60), a = ln * D, sh = [hip[0] + d * .262 * Math.sin(a) * S, hip[1] - .262 * Math.cos(a) * S]
-    const away = (g[0] - hip[0]) * d < -4, arm = away ? [30, 40] : bones(sh[0], sh[1], g[0], g[1], .165 * S, .179 * S, d, -1), grab = { ...rest, lean: ln, tilt: 10, armN: arm }
-    pose = p.hold < .5 ? blend(rest, grab, ease(p.hold * 2)) : blend(grab, { ...rest, ...act }, ease(p.hold * 2 - 1)); own = p.hold < .5 ? 0 : ease(p.hold * 2 - 1)
-  } else { pose = blend(rest, { ...rest, ...act }, ease(p.act)); own = ease(p.act) }
+  let pose, own = p.act, has = true, sinking
+  const flip = act.farOver === undefined ? {} : { farOver: act.farOver }, face = act.f && !p.reach ? yawOf(act.f) : undefined, load = p.load && LOADS[p.load]
+  const grab = g => { const far = Math.abs(g[0] - hip[0]) / S, ln = Math.min(46, 6 + far * 34 + Math.max(0, g[1] - hip[1]) / S * 60), a = ln * D, sh = [hip[0] + d * .262 * Math.sin(a) * S, hip[1] - .262 * Math.cos(a) * S], away = (g[0] - hip[0]) * d < -4; return { ...rest, lean: ln, tilt: 10, armN: away ? [30, 40] : bones(sh[0], sh[1], g[0], g[1], .165 * S, .179 * S, d, -1) } }
+  if (load && !p.keep) { // what they came in with goes down by their feet, and what they are taking is picked up from there
+    const down = ease(p.hold * 2), up = ease(p.hold * 2 - 1), low = grab([hip[0] + d * 20, floor[1] - 8]); if (load.armF) low.armF = [low.armN[0] + 6, low.armN[1] + 4]
+    pose = p.hold < .5 ? blend({ ...rest, ...loaded(load, q) }, low, down) : blend(low, { ...rest, ...act }, up); own = p.hold < .5 ? 0 : up; has = p.hold > .5
+    const hand = (sh, a) => [sh[0] + d * (Math.sin(a[0] * D) * .165 + Math.sin(a[1] * D) * .179) * S, sh[1] + (Math.cos(a[0] * D) * .165 + Math.cos(a[1] * D) * .179) * S], ln = low.lean * D, n = hand([hip[0] + d * .262 * Math.sin(ln) * S, hip[1] - .262 * Math.cos(ln) * S], low.armN), sunk = p.hold - .5; if (load.armN && sunk > 0 && sunk < .3) sinking = [n[0], n[1] + 60 * ease(sunk / .3) ** 1.5]
+  } else if (p.reach && PORTABLE[p.doing]) {
+    has = p.hold > .5; const lay = LAY[p.place], g = lay && r ? r.at(...lay) : seat ? [hip[0] + d * 26, (r ? r.sill : y) + 6] : [hip[0] + d * 24, r ? r.sill + 6 : hip[1] - 2]
+    pose = p.hold < .5 ? blend(rest, grab(g), ease(p.hold * 2)) : blend(grab(g), { ...rest, ...act }, ease(p.hold * 2 - 1)); own = p.hold < .5 ? 0 : ease(p.hold * 2 - 1)
+  } else { pose = blend(held ? { ...rest, ...held } : rest, { ...rest, ...act }, ease(p.act)); own = ease(p.act) }
   const o = { ...pose, ...flip, hip: [hip[0] + (pose.dx || 0), hip[1] + (pose.dy || 0) * p.k], sitK: k }
-  if (!has) { delete o.prop; delete o.over0; delete o.mid }
-  else if (act.prop && PORTABLE[p.doing]) { o.prop = act.prop; if (act.mid) o.mid = act.mid; if (act.over0) o.over0 = act.over0 }
+  delete o.v; delete o.f; o.d = d; o.yaw = now.y; if (face !== undefined) o.face = lerp(now.y, face, own); else if (o.look) o.face = Math.max(-1.5, Math.min(1.5, now.y + o.look)); if (ahead) { o.face = ahead.y; o.faceD = ahead.d }
+  if (!has) { delete o.prop; delete o.over0; delete o.mid; if (load && !p.keep) o.prop = load.draw }
+  else if (PORTABLE[p.doing] || p.carried) for (const n of ['prop', 'mid', 'over0']) if (act[n]) o[n] = act[n]
+  if (has && p.reach && p.hold < .75) o.grow = ease((p.hold - .5) / .24) // out of the bag, or up off the table
+  if (sinking) o.sunk = { draw: load.draw, at: sinking } // out of the hands, to the floor, and out of sight below the sill
+  if (load && p.keep) { const was = o.prop; o.prop = was ? (...a) => { load.draw(...a); was(...a) } : load.draw }
   // the feet stay where they were put while the body goes down
+  const into = (a, b) => b ? a.map((v, i) => lerp(v, b[i], own)) : a, far0 = act.legF === null && act.legN ? [act.legN[0] - 1, act.legN[1] + 1] : act.legF, near = into(seated.legN, act.legN), other = into(seated.legF, far0) // a far leg that is not seen lies just behind the near one
   if (seat && !over && view === 's') {
     if (p.sit < 1) { o.lean = (o.lean || 0) + 30 * hump(p.sit); o.tilt = (o.tilt || 0) - 10 * hump(p.sit); delete o.noLegs
-      const place = (own, dx) => { const e = foot(...to, own, S, d); return bones(hip[0], hip[1], lerp(from[0] + d * dx, e[0], k), lerp(floor[1], e[1], k), .25 * S, .24 * S, d, 1) }
-      o.legN = [...place(act.legN || SEAT.s.legN, -3), 84]; o.legF = [...place(act.legF || SEAT.s.legF, 4), 84]
-    } else if (own < 1 && !act.noLegs) { o.legN = blend({ legN: SEAT.s.legN }, { legN: act.legN || SEAT.s.legN }, own).legN; o.legF = act.legF === null ? (own > .5 ? null : SEAT.s.legF) : blend({ legF: SEAT.s.legF }, { legF: act.legF || SEAT.s.legF }, own).legF }
-  } else if (over && p.sit > .5) { o.skirt = undefined; o.noLegs = 1; o.legN = o.legF = null; o.sitK = 0 }
-  else if (over) { delete o.noLegs; o.sitK = 0; o.lean = (o.lean || 0) + 6 * k; const pl = dx => bones(hip[0], hip[1], from[0] + d * dx, floor[1], .25 * S, .24 * S, d, 1); o.legN = pl(-6); o.legF = pl(6) }
-  if (act.noLegs && own >= 1) { o.noLegs = 1; o.legN = act.legN || null; o.legF = act.legF || null }
-  if (!seat && act.noLegs && own < 1) { delete o.noLegs; o.legN ||= REST.f.legN; o.legF ||= REST.f.legF }
+      const place = (own, dx, was) => { const e = foot(...to, own, S, d), b = bones(hip[0], hip[1], lerp(from[0] + d * dx, e[0], k), lerp(floor[1], e[1], k), .25 * S, .24 * S, d, 1), w = Math.min(1, p.sit * 6), z = Math.max(0, p.sit * 6 - 5); return [lerp(lerp(was[0], b[0], w), own[0], z), lerp(lerp(was[1], b[1], w), own[1], z)] }
+      o.legN = place(near, -3, idle.legN); o.legF = place(other, 4, idle.legF)
+    } else if (own < 1 || !act.noLegs && act.legF !== null) { delete o.noLegs; o.legN = near; o.legF = other }
+  } else if (over && p.layer === 'over') { o.skirt = undefined; o.noLegs = 1; o.legN = o.legF = null; o.sitK = 0 }
+  else if (over) { delete o.noLegs; o.sitK = 0; o.lean = (o.lean || 0) + 8 * hump(p.sit); const pl = dx => bones(hip[0], hip[1], from[0] + d * dx, floor[1], .25 * S, .24 * S, d, 1), w = Math.min(1, p.sit * 4), mixed = (a, b) => a.map((v, i) => lerp(v, b[i], w)); o.legN = mixed(idle.legN, pl(-6)); o.legF = mixed(idle.legF, pl(6)) }
+  if (act.noLegs && own >= 1 && seat) { o.noLegs = 1; o.legN = act.legN || null; o.legF = act.legF || null }
+  if (!seat && act.noLegs) { delete o.noLegs; o.legN ||= REST.f.legN; o.legF ||= REST.f.legF }
   if (p.sit > .55 && seat) o.sit = 1
-  if (p.turn < 1) Object.assign(o, turning(p.from, view === 's' ? d : view, p.turn, d)); else o.d = d
   return o
 }
-// Coming round to face another way. The head goes first, the body passes through a front view (or a side view, between front and
-// back), and nobody is ever much narrower than they are. s: which way a front view leans.
-function turning(a, b, k, s = 1) {
-  const side = v => typeof v === 'number', w = q => 1 - .22 * hump(q)
-  if (a === b || a === undefined) return side(b) ? { d: b, v: 's' } : { v: b, d: s }
-  if (side(a) && side(b)) return k < .2 ? { v: 's', d: a * w(k * 1.4), f: k > .08 ? 'f' : undefined } : k < .46 ? { v: 'f', d: .92 * a, f: undefined } : k < .8 ? { v: 'f', d: .92 * b, f: 's' } : { v: 's', d: b * w((1 - k) * 1.4), f: undefined }
-  if (side(a)) return k < .42 ? { v: 's', d: a * w(k), f: k > .16 ? b : undefined } : { v: b, d: a * w(1 - k), f: undefined }
-  if (side(b)) return k < .58 ? { v: a, d: b * w(k), f: k > .22 ? 's' : undefined } : { v: 's', d: b * w(1 - k), f: undefined }
-  return k < .28 ? { v: a, d: s * w(k), f: k > .12 ? 's' : undefined } : k < .72 ? { v: 's', d: s * .9, f: k > .5 ? b : undefined } : { v: b, d: s * w(1 - k), f: undefined }
-}
-// On the move. p.pace runs 0 to 1 as they set off and stop, so nobody marches on the spot.
+// Arms round something, from the side or from the front.
+const FRONT = { armN: [-14, 62], armF: [14, -62] }, loaded = (c, q) => { const o = {}; if (c.armN) o.armN = blend({ armN: c.armN }, { armN: FRONT.armN }, q).armN; if (c.armF) o.armF = blend({ armF: c.armF }, { armF: FRONT.armF }, q).armF; else if (c.armN && q > 0) o.armF = blend({ armF: REST.s.armF }, { armF: FRONT.armF }, q).armF; return o }
+const holding = (what, q) => loaded(HELD[what] || HELD.any, q)
+// On the move. p.pace runs 0 to 1 as they set off and stop, so nobody marches on the spot. Nobody hurries here: see `walk` in acts.js.
 function moving(p, who, t) {
-  const carried = p.carrying && (ACTS[p.carrying] || ACTS.stand)(t, { ...who, dir: p.d }, p)
   if (p.kind === 'ladder') return climbing(p, who, t)
-  if (p.kind === 'window') { const k = hump(p.part), out = (p.turn < .5 ? p.was : p.view) === 'f'; return { v: out ? 'f' : 'b', lean: 0, tilt: 8 * k, drop: .17 * k, d: 1, legN: [-8 - 46 * hump(p.part * 1.6), 30 * hump(p.part * 1.6)], legF: [8 + 46 * hump(p.part * 1.6 - .6), -30 * hump(p.part * 1.6 - .6)], armN: [-30 - 60 * k, -20 - 110 * k], armF: [30 + 60 * k, 20 + 110 * k] } }
-  const seen = p.turn < .5 ? p.was : p.view, side = typeof seen === 'number', rest = REST[side ? 's' : 'f'], w = ACTS[side ? p.dash ? 'run' : 'walk' : 'walkF'](t, { ...who }, p), o = blend(rest, w, p.pace), FRONT = { armN: [-14, 62], armF: [14, -62] }
-  if (p.kind === 'door' && !side) { o.armN = [-5, 10]; o.armF = [5, -10] } // elbows in, through a doorway
-  if (p.carrying) { const c = HELD[PORTABLE[p.carrying]] || HELD.any; if (side) { o.armN = c.armN; if (c.armF) o.armF = c.armF } else if (seen === 'f') Object.assign(o, FRONT); if (seen !== 'b') { if (carried.prop && p.carrying !== 'dry') o.prop = carried.prop; if (carried.over0) o.over0 = carried.over0 } if (carried.over0 && side) { o.armN = carried.armN; o.armF = carried.armF; o.lean = carried.lean } }
-  else if (p.load && LOADS[p.load]) { const c = LOADS[p.load]; if (side) { if (c.armN) o.armN = c.armN; if (c.armF) o.armF = c.armF } else if (c.armN) Object.assign(o, FRONT); if (seen !== 'b' || !c.armN) o.prop = c.draw }
-  if (p.brolly) { const under = o.prop, c = BROLLIES[who.seed % BROLLIES.length]; if (side) o.armF = [38, 146]; else o.armF = [24, 150]; o.under = (pen, tq, h) => umbrella(pen, tq(side ? .15 : .1, -.66), tq(side ? .2 : .17, -.29), c, p.brolly, p.k); if (under) o.prop = under }
-  return { ...o, ...turning(p.was, p.view, p.turn) }
+  const { d, y } = facing(p.psi), q = aside(y), rest = blend(REST.s, REST.f, q), W = p.dash ? 'run' : 'walk', step = q <= 0 ? ACTS[W](t, who, p) : q >= 1 ? ACTS.walkF(t, who, p) : blend(ACTS[W](t, who, p), ACTS.walkF(t, who, p), q), o = { ...blend(rest, step, p.pace), d, yaw: y }
+  if (p.stop) { const k = ease(p.stop.k); o.tilt = (o.tilt || 0) + p.stop.tilt * k; if (p.stop.face) o.face = lerp(y, p.stop.face, k); if (!p.load && !p.carrying && p.stop.arm) o.armF = blend({ armF: o.armF }, { armF: p.stop.arm }, k).armF } // a moment to look about them
+  if (p.kind === 'window') { const k = hump(p.part), e = ease(Math.min(p.part, 1 - p.part) * 7), a = hump(p.part * 1.6), b = hump(p.part * 1.6 - .6); Object.assign(o, blend(o, { ...o, lean: 0, tilt: 8 * k, legN: [-8 - 46 * a, 30 * a], legF: [8 + 46 * b, -30 * b], armN: [-30 - 60 * k, -20 - 110 * k], armF: [30 + 60 * k, 20 + 110 * k] }, e)); o.drop = .17 * k; return o }
+  if (p.kind === 'door') { const k = q * ease(Math.min(p.part, 1 - p.part) * 5); Object.assign(o, blend(o, { ...o, armN: [-5, 10], armF: [5, -10] }, k)) } // elbows in, through a doorway
+  if (p.carrying) {
+    const own = acting({ ...p, doing: p.carrying }, t, { ...who, dir: d }), arms = own.over0 ? loaded(own, q) : holding(PORTABLE[p.carrying] || p.carrying, q)
+    Object.assign(o, arms); if (own.over0) { o.lean = lerp(own.lean, 0, q) } if (own.prop && p.carrying !== 'dry') y < -.5 ? o.under = (pen, tq, h, go, S) => own.prop(pen, inHand(tq, h, d, S), tq, tq, go, S) : o.prop = own.prop; if (own.over0) y < -.5 ? o.under = own.over0 : o.over0 = own.over0
+  } else if (p.load && LOADS[p.load]) { const c = LOADS[p.load]; Object.assign(o, loaded(c, q)); if (c.armN && y < -.5) o.under = (pen, tq, h, go, S) => c.draw(pen, inHand(tq, h, d, S), tq, tq, go, S); else o.prop = c.draw }
+  if (p.brolly) { const under = o.prop, c = BROLLIES[who.seed % BROLLIES.length]; o.armF = [lerp(38, 24, q), lerp(146, 150, q)]; const over = o.under; o.under = (pen, tq, h, ...z) => { over?.(pen, tq, h, ...z); umbrella(pen, tq(lerp(.15, .1, q), -.66), tq(lerp(.2, .17, q), -.29), c, p.brolly, p.k) }; if (under) o.prop = under }
+  return o
 }
+const inHand = (tq, h, d) => ({ ...h, n: tq(.03, -.1), f: tq(.05, -.1), d }) // seen from behind, what they carry in front is hidden by their back
 const BROLLIES = ['#22323f', '#8f2f38', '#2f5a5c', '#22323f', '#c9822e', '#4a3a5a']
 function umbrella(pen, [x, y], hand, c, open, k) {
   const w = lerp(6, 41, open) * k, h = lerp(40, 20, open) * k, p = [[x - w, y + h * .55], [x - w * .8, y - h * .1], [x - w * .42, y - h * .62], [x, y - h * .8], [x + w * .42, y - h * .62], [x + w * .8, y - h * .1], [x + w, y + h * .55], [x + w * .66, y + h * .3], [x + w * .33, y + h * .5], [x, y + h * .3], [x - w * .33, y + h * .5], [x - w * .66, y + h * .3]]
@@ -93,20 +109,20 @@ function umbrella(pen, [x, y], hand, c, open, k) {
 }
 // Up or down the iron with every hand and foot on a rung. One hand and the other foot hold while the other two move up two rungs.
 function climbing(p, who, t) {
-  const S = who.S * p.k, l = ladder(p.py), v = (p.py - l.top) / l.gap, high = Math.round(.99 * S / l.gap), k = Math.min(ease((p.py - l.top) / 30), ease((l.top + l.long - p.py) / 12)), hipY = p.py - (.515 - .045 * k) * S, slant = l.slant, lean = -Math.atan(slant) * k, c = Math.cos(lean), s = Math.sin(lean), hipX = lerp(p.px, l.x(hipY), k)
+  const S = who.S * p.k, l = ladder(p.py), v = (p.py - l.top) / l.gap, high = Math.round(.99 * S / l.gap), k = Math.min(ease((p.py - l.top) / 30), ease((l.top + l.long - p.py) / 12)) * clamp(1 - 2 * Math.abs(between(p.psi, 5))), hipY = p.py - (.515 - .045 * k) * S, slant = l.slant, lean = -Math.atan(slant) * k, c = Math.cos(lean), s = Math.sin(lean), hipX = lerp(p.px, l.x(hipY), k)
   const rung = c => { const n = Math.floor(c), q = c - n; return 2 * n + 2 * ease((q - .5) * 2) }, A = rung(v / 2), B = rung(v / 2 + .5) - 1, at = (u, w) => [hipX + (u * c - w * s) * S, hipY + (u * s + w * c) * S]
   const limb = (from, to, l1, l2, side) => { const two = [1, -1].map(q => bones(...from, ...to, l1 * S, l2 * S, 1, q)); return Math.sin(two[0][0] * D) * side > Math.sin(two[1][0] * D) * side ? two[0] : two[1] } // elbows and knees go outward
   const hand = (side, i) => { const n = Math.max(-3, i - high); return limb(at(side * .092, -.262), [l.x(l.top + n * l.gap) + side * 6.5, l.top + n * l.gap], .165, .179, side).map(q => ((side * q % 360) + 360) % 360 * side) }
   const foot = (side, i) => { const n = Math.min(l.n, Math.max(0, i)); return [...limb(at(side * .036, .005), [l.x(l.top + n * l.gap) + side * 5, l.top + n * l.gap - 2], .25, .24, side), side * 24] }
   const o = blend({ ...REST.f }, { ...REST.f, armN: hand(-1, B), armF: hand(1, A), legN: foot(-1, A), legF: foot(1, B) }, k)
-  return { ...o, v: 'b', lean: lean / D, tilt: -8 * k, farOver: 1, hip: [hipX, hipY], d: 1, ...(p.turn < 1 && k < .3 ? turning(p.was, p.view, p.turn) : {}) }
+  const f = facing(p.psi); return { ...o, d: f.d, yaw: f.y, lean: lean / D * f.d, tilt: -8 * k, farOver: 1, hip: [hipX, hipY] }
 }
 // Where the rungs are: the three slanting flights between landings, and the straight one down to the yard (see bake.js).
 function ladder(y) {
   const y0 = LAND.y(0); if (y > LAND.y(3) + 1) return { top: LAND.y(3) + 4, gap: 10.5, n: 15, long: 159, slant: 0, x: () => 297 }
   const r = Math.min(2, Math.max(0, Math.floor((y - y0 - .01) / FL))), a = r % 2 ? 386 : 416, b = r % 2 ? 418 : 384, top = LAND.y(r); return { top, gap: FL / 11, n: 11, long: FL, slant: (b - a) / FL, x: q => a + (b - a) * (q - top) / FL }
 }
-const HELD = { any: { armN: [22, 84], armF: null }, mug: { armN: [20, 92] }, bowl: { armN: [30, 88], armF: [38, 92] }, book: { armN: [8, 30] }, can: { armN: [10, 20] }, paper: { armN: [14, 60] }, wool: { armN: [22, 84] }, radio: { armN: [16, 40] }, flowers: { armN: [30, 110] }, comic: { armN: [10, 40] } }
+const HELD = { any: { armN: [22, 84], armF: null }, mug: { armN: [20, 92] }, bowl: { armN: [30, 88], armF: [38, 92] }, book: { armN: [8, 30] }, can: { armN: [10, 20] }, paper: { armN: [14, 60] }, wool: { armN: [22, 84] }, radio: { armN: [16, 40] }, flowers: { armN: [30, 110] }, comic: { armN: [10, 40] }, sweep: { armN: [16, 62], armF: [42, 48] }, humsweep: { armN: [16, 62], armF: [42, 48] }, shovel: { armN: [-20, 40], armF: [22, 34] }, ash: { armN: [4, 14], armF: [10, 24] }, accordion: { armN: [40, 86], armF: [20, 84] }, sheet: { armN: [12, 50] }, toy: { armN: [14, 60] }, cloth: { armN: [36, 84], armF: [44, 88] }, bubbles: { armN: [14, 60] } }
 // What people take out of the door with them.
 import { INK, HOT, MUST, TEAL, DEEP, PLUM, OLIVE, CREAM, WHITE, BLUE } from './art.js'
 const bag = (c, w = 15, h = 11, drop = 3) => (pen, q) => { const [x, y] = q.n; pen.ln([[x - 4, y + drop + 1], [x, y - 1], [x + 4, y + drop + 1]], 1.5); pen.slab(x - w / 2, y + drop, w, h, c, 1.1) }

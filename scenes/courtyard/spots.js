@@ -67,7 +67,7 @@ const outside = {
   'roof.kite': ['roof', 816, roofY, null, -1, 'skyward'], 'roof.a': ['roof', 652, roofY, null, 1, 'roofdance'], 'roof.b': ['roof', 776, roofY, null, -1, 'roofdance2'], 'roof.box': ['roof', 706, roofY, 20, 1, 'radio'], 'roof.feed': ['roof', 1030, roofY, null, 1, 'pigeons'], 'roof.loft': ['roof', 1120, roofY, null, 1, 'loft'], 'roof.edge': ['roof', 330, roofY, null, 1, 'gaze'], 'roof.line': ['roof', 560, roofY, null, 1, 'gaze'],
   // Whoever stands about in the yard stands in front of brick: by the door (552, 606), between the second and third windows (790 to
   // 832), by the tree (1000 to 1060) or at the corner, so that nobody hides the people inside.
-  'yard.sweep': ['yard', 822, 884, null, -1, 'sweep'], 'yard.sweep2': ['yard', 1236, 876, null, -1, 'sweep'], 'yard.bins': ['yard', 668, 868, null, -1, 'bins'], 'yard.rope1': ['yard', 1160, 884, null, 1, 'turnRope'], 'yard.jump': ['yard', 1238, 862, null, 1, 'jump'], 'yard.rope2': ['yard', 1320, 886, null, -1, 'turnRope2'],
+  'yard.leaves': ['yard', 706, 884, null, 1, 'sweep'], 'yard.sweep': ['yard', 822, 884, null, -1, 'sweep'], 'yard.sweep2': ['yard', 1236, 876, null, -1, 'sweep'], 'yard.bins': ['yard', 668, 868, null, -1, 'bins'], 'yard.rope1': ['yard', 1160, 884, null, 1, 'turnRope'], 'yard.jump': ['yard', 1238, 862, null, 1, 'jump'], 'yard.rope2': ['yard', 1320, 886, null, -1, 'turnRope2'],
   'yard.chat1': ['yard', 552, 846, null, 1, 'chatter'], 'yard.chat2': ['yard', 606, 846, null, -1, 'chatter'], 'yard.play': ['yard', 832, 862, null, 1, 'stand'], 'yard.sing': ['yard', 1000, 880, null, -1, 'accordion'], 'yard.grind': ['yard', 700, 882, null, 1, 'grind'], 'yard.door': ['yard', 520, 846, null, -1, 'knock'], 'yard.step1': ['yard', 420, 847, 15, 1, 'gaze'], 'yard.step2': ['yard', 516, 847, 15, -1, 'gaze'], 'yard.crate': ['yard', 560, 856, 24, 1, 'gaze'], 'yard.pail': ['yard', 500, 880, null, 1, 'sweep'],
   'yard.tree': ['yard', 1060, 880, null, -1, 'stand'], 'yard.line': ['yard', 542, 848, null, 1, 'stand'], 'yard.ball1': ['yard', 790, 876, null, 1, 'toss1'], 'yard.ball2': ['yard', 1000, 878, null, -1, 'toss2'], 'yard.watch': ['yard', 832, 846, null, 1, 'stand'], 'yard.wall': ['yard', 1040, 847, null, -1, 'stand'],
   'yard.stage1': ['yard', 838, 868, null, 1, 'sword'], 'yard.stage2': ['yard', 896, 864, null, 1, 'queen'], 'yard.stage3': ['yard', 958, 868, null, -1, 'herald'], 'yard.stage4': ['yard', 780, 866, null, 1, 'queen2'], 'yard.ladder': ['yard', 1062, 884, null, -1, 'upladder'],
@@ -90,7 +90,8 @@ const REACH = 20 // whoever sits down first stands this far in front of the seat
 const flats = {}
 for (const r of Object.values(ROOMS)) {
   if (r.stairs) continue; const floor = u => r.at(u, F), where = { layer: 'room', room: r.id }
-  node(r.id + '.L', ...floor(-17 / r.k), where); node(r.id + '.R', ...floor(r.inner + 17 / r.k), where); link(r.id + '.L', r.id + '.R'); (flats[r.flat] ||= []).push(r)
+  { const out = c => (c === r.id[0] ? 17.5 : 27) / r.k; node(r.id + '.L', ...floor(-out('c')), where); node(r.id + '.R', ...floor(r.inner + out('b')), where) } // far enough to be out of sight; b and c are next door with only a thin wall between, see index.js
+  link(r.id + '.L', r.id + '.R'); (flats[r.flat] ||= []).push(r)
   if (DOORS[r.id]) { const u = DOORS[r.id][0]; node(r.id + '.door', ...floor(u), where); node(r.id + '.sill', ...r.at(u, F - 5), { ...where, doorway: true }); link(r.id + '.sill', r.id + '.door', 0, .55, 'door'); link(r.id + '.L', r.id + '.door'); link(r.id + '.door', r.id + '.R') }
 }
 const within = {}, climbers = []
@@ -103,11 +104,11 @@ const hall = r => 'hall' + r, deep = 26 // the hall runs behind the rooms
 for (let r = 0; r < 5; r++) node(hall(r), 402, ROOMS['a' + r].sill + F + deep)
 // The stairs go down behind their own windows: toward us to the half landing, round, and away from us to the next floor.
 { const x = STAIR.x + STAIR.w / 2, y = r => sillOf(r) + F, at = r => ({ layer: 'room', room: 's' + Math.min(3, r) })
-  for (let r = 0; r < 5; r++) { node('floor' + r, x - 29, y(r), at(r)); link(hall(r), 'floor' + r, 0, 1.4) }
+  for (let r = 0; r < 5; r++) { node('floor' + r, x - 47, y(r), at(r)); link(hall(r), 'floor' + r, 0, 1.4) }
   for (let r = 0; r < 4; r++) { const [a, m, n, b] = 'amnb'.split('').map(k => 's' + r + '.' + k); node(a, x - STAIR.lane, y(r), at(r)); node(m, x - STAIR.lane, y(r) + FL / 2, at(r)); node(n, x + STAIR.lane, y(r) + FL / 2, at(r)); node(b, x + STAIR.lane, y(r + 1), at(r)); link('floor' + r, a, 0, .8); link(a, m, 0, .5, 'toward'); link(m, n, 0, .6); link(n, b, 0, .5, 'under'); link(b, 'floor' + (r + 1), 0, .8); if (r) link('s' + (r - 1) + '.b', a, 0, .6) }
   for (const [name, room] of climbers) { link(name, room + '.m'); link(name, room + '.n') } }
 // The last flight comes down into the back hall, where we can see it through the door.
-{ const c = ROOMS.c4, w = { layer: 'room', room: 'c4' }; node('c4.top', c.x + 104, c.sill - 52, w); node('c4.foot', c.x + 32, c.sill + F, w); link('floor4', 'c4.top', 0, 1.4); link('c4.top', 'c4.foot', 0, .55, 'stairs'); node('c4.out', c.x + 27, c.sill + F, w); link('c4.foot', 'c4.out'); link('c4.foot', 'c4.door'); link('c4.foot', 'c4.in'); link('c4.door', 'c4.out'); link('c4.foot', 'c4.mail');  }
+{ const c = ROOMS.c4, w = { layer: 'room', room: 'c4' }; node('c4.top', c.x + 122, c.sill - 68, w); node('c4.foot', c.x + 32, c.sill + F, w); link('floor4', 'c4.top', 0, 1.4); link('c4.top', 'c4.foot', 0, .55, 'stairs'); node('c4.out', c.x + 27, c.sill + F, w); link('c4.foot', 'c4.out'); link('c4.foot', 'c4.door'); link('c4.foot', 'c4.in'); link('c4.door', 'c4.out'); link('c4.foot', 'c4.mail');  }
 for (const [flat, rs] of Object.entries(flats)) {
   const mid = rs[Math.floor(rs.length / 2)], doors = rs.filter(r => DOORS[r.id]); node('in:' + flat, mid.x + mid.w / 2, mid.sill + F + deep); link('in:' + flat, hall(mid.r))
   for (const r of doors) link('in:' + flat, r.id + '.sill')
@@ -133,15 +134,16 @@ const wallSide = [[530, 843], [640, 840], [780, 838], [900, 838], [1000, 840]], 
 wallSide.forEach(([x, y], i) => node('near' + i, x, y, inYard)); ourSide.forEach(([x, y], i) => node('far' + i, x, y, inYard)); node('alley', 1668, 899, inYard); node('away', 1760, 899)
 chain(...wallSide.map((_, i) => 'near' + i)); chain('steps', ...ourSide.map((_, i) => 'far' + i), 'alley', 'away'); link('c4.out', 'steps', 0, .6, 'steps'); link('steps', 'near0'); link('drop', 'steps'); link('near1', 'far0'); link('near4', 'far3')
 for (const [name, s] of Object.entries(SPOTS)) if (s.layer === 'yard') for (const [lane, label] of [[wallSide, 'near'], [ourSide, 'far']]) lane.map(([x], i) => [Math.abs(x - s.stand), i]).sort((a, b) => a[0] - b[0]).slice(0, 2).forEach(([d, i]) => { if (d < 160) link(label + i, name) })
-// the roof, by the hut at the top of the stairs
-node('hut', 129, roofY, { layer: 'roof' }); node('hatch', 129, roofY + 40); link('hatch', 'hut', 0, .6, 'door'); link('hatch', hall(0)); { const lane = [180, 290, 400, 520, 600, 690, 800, 900, 980, 1080, 1200]; lane.forEach((x, i) => node('tar' + i, x, roofY - 3, { layer: 'roof' })); chain('hut', ...lane.map((_, i) => 'tar' + i)); for (const n of Object.keys(outside)) if (n.startsWith('roof')) lane.map((x, i) => [Math.abs(x - SPOTS[n].stand), i]).sort((a, b) => a[0] - b[0]).slice(0, 2).forEach(([, i]) => link('tar' + i, n)) }
+// the roof, by the hut at the top of the stairs. It is some way back from the edge, so whoever goes to it gets smaller
+node('step', 150, roofY, { layer: 'roof' }); node('hut', 130, ROOF - 5, { layer: 'roof' }); node('hatch', 130, ROOF + 35, { layer: 'roof' }); node('under', 130, ROOF + 60); link('step', 'hut', 0, 1, 'far'); link('hut', 'hatch', 0, .55, 'door'); link('hatch', 'under'); link('under', hall(0));
+{ const lane = [180, 290, 400, 520, 600, 690, 800, 900, 980, 1080, 1200]; lane.forEach((x, i) => node('tar' + i, x, roofY - 3, { layer: 'roof' })); chain('step', ...lane.map((_, i) => 'tar' + i)); for (const n of Object.keys(outside)) if (n.startsWith('roof')) lane.map((x, i) => [Math.abs(x - SPOTS[n].stand), i]).sort((a, b) => a[0] - b[0]).slice(0, 2).forEach(([, i]) => link('tar' + i, n)) }
 
 // The shortest way that a neighbour would think of. `cost` is what it feels like: nobody climbs through a window or down
 // the iron unless it is clearly the way, and nobody goes through a flat that is not theirs or the one they are visiting.
 const near = new Map(Object.keys(places).map(n => [n, []])), known = new Map(), flatOf = n => { const t = tag.get(places[n]); return n.startsWith('in:') ? n.slice(3) : t.room ? ROOMS[t.room].flat : null }
 for (const [a, b, extra, pace, kind] of links) {
   if (!places[a] || !places[b]) throw new Error(`No such place: ${a} - ${b}`)
-  const d = Math.hypot(places[a][0] - places[b][0], places[a][1] - places[b][1]); near.get(a).push([b, d / (pace < .1 ? 1 : pace) + extra, d, pace, kind]); near.get(b).push([a, d / (pace < .1 ? 1 : pace) + extra, d, pace, kind])
+  const d = kind === 'far' ? 3.4 : Math.hypot(places[a][0] - places[b][0], places[a][1] - places[b][1]); near.get(a).push([b, d / (pace < .1 ? 1 : pace) + extra, d, pace, kind]); near.get(b).push([a, d / (pace < .1 ? 1 : pace) + extra, d, pace, kind])
 }
 const OPEN = new Set(['hall', 'wash', 'stairs'])
 const onStairs = (a, b) => /^s\d/.test(a.room || '') && /^s\d/.test(b.room || '')
@@ -167,7 +169,7 @@ export const yardScale = y => 1.14 + (y - 822) / 62 * .16
 const across = s => s.room ? ROOMS[s.room].x + s.u * ROOMS[s.room].k : s.x, fire = s => s.layer === 'land' ? +s.name[4] : s.room && /^[bc][0-3]$/.test(s.room) ? +s.room[1] : -1
 export const partOf = name => { const s = SPOTS[name], f = fire(s); return f >= 0 ? 'escape' + f : s.room || s.layer }
 // Two people cannot be in both of these at once.
-const tight = new Map(), WIDE = { 'yard.sweep': 30, 'yard.sweep2': 16, 'yard.tree': 24, 'd1.lena': 20, 'd1.ray': 14, 'd1.mid': 10, 'f0.hoop': 14, 'e1.iron': 8, 'd0.easel': 8 } // swinging arms and skirts need more
+const tight = new Map(), WIDE = { 'yard.sweep': 30, 'yard.sweep2': 16, 'yard.leaves': 24, 'yard.tree': 24, 'd1.lena': 20, 'd1.ray': 14, 'd1.mid': 10, 'f0.hoop': 14, 'e1.iron': 8, 'd0.easel': 8 } // swinging arms and skirts need more
 export function clash(a, b) {
   if (a === b) return true
   const key = a < b ? a + b : b + a; if (tight.has(key)) return tight.get(key)

@@ -18,7 +18,7 @@ Floors are counted from the ground, so 5 is the top. Within a floor, A is on the
 
 ## The fourth floor
 
-**Carmen and Ángel Rosario, 4A.** The blue room with the crib. Carmen, dark bun and pink dress, walks the baby up and down. Ángel drives a cab until nearly three in the morning.
+**Carmen and Ángel Rosario, 4A.** The blue room with the crib. Carmen, dark bun and pink dress, walks the baby up and down. Ángel drives a cab until gone two in the morning.
 
 **The Malones, 4B.** Four redheads. Kath waits tables. Denny, thirteen, reads comics on the fire escape. Nora, nine, is the best jumper in the yard. Teddy, seven, sits at the window to hear the trumpet next door.
 
@@ -66,7 +66,7 @@ Floors are counted from the ground, so 5 is the top. Within a floor, A is on the
 
 ## The ground floor and the yard
 
-**Stan and Dot Wozniak, 1A.** The super, in a cap, and Dot in curlers, who stands in the front door in the afternoon and again from seven, and misses nothing. Many evenings Stan sweeps. He also has a bench in the boiler room, a hose, and strong views on leaves. When it snows he digs a path from the door to the alley, and does it again if he has to.
+**Stan and Dot Wozniak, 1A.** The super, in a cap, and Dot in curlers, who stands in the front door in the afternoon and again from seven, and misses nothing. Many evenings Stan sweeps, and in the fall he is out with the broom by a quarter past four. He also has a bench in the boiler room, a hose, and strong views on leaves. When it snows he digs a path from the door to the alley, and does it again if he has to.
 
 **Pilar and Anita Reyes, 1B.** Pilar makes the soup. Anita, sixteen, dances on the roof. So does Curtis.
 

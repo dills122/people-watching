@@ -1,12 +1,12 @@
 // What the station is doing and who is in it. No drawing here.
 import { curve } from '../../jam/people.js'
-import { CLOSED, DANCING, HOURS, SHUT, crowdOf, music, windowOpen } from './crowd.js'
-import { stand } from './figure.js'
-import { Trip, mixed, move, carriedAt, spotAt, still } from './motion.js'
+import { CLOSED, DANCING, HOURS, crowdOf, hoursOf, music, windowOpen } from './crowd.js'
+import { DROP, grasp, luggage } from './figure.js'
+import { Trip, bag, mixed, move, carriedAt, spotAt, still } from './motion.js'
 import { REGULARS, regularsOf } from './regulars.js'
 import { board, standing, trains } from './timetable.js'
-import { KIOSK, PI, clamp, lerp, smooth } from './view.js'
-import { SKIN, dressFor, firtree, inTheRain, lilies, balloon, bench, chair, table, trunk } from './wardrobe.js'
+import { EYE, KIOSK, PI, clamp, lerp, smooth } from './view.js'
+import { SKIN, dressFor, firtree, inTheRain, lilies, balloon, bench, chair, table } from './wardrobe.js'
 import { BAND, CHESSTABLE, DANCE, OPEN, TREE, height, walkRound } from './ways.js'
 import { caught, feastOf, season, skyFor, weather } from './weather.js'
 
@@ -60,7 +60,7 @@ export function station(frame) {
   const h = frame.local.hour, week = frame.local.weekday, early = week === 0
   return {
     windows: HOURS.map((_, i) => windowOpen(i, h, { weekday: week }) ? 1 : 0), kiosk: between(h, 5, 0.75) ? 1 : 0.6,
-    shops: ['flowers', 'books', 'cafe'].map(q => between(h, SHUT[q][0] - 0.1, (q === 'flowers' && early ? 17.8 : SHUT[q][1]) + 0.08) ? 1 : 0),
+    shops: ['flowers', 'books', 'cafe'].map(q => between(h, hoursOf(q, early)[0] - 0.1, hoursOf(q, early)[1] + 0.08) ? 1 : 0),
     trains: [1, 2, 3, 4, 5].map(t => standing(week, minuteOf(frame), t, frame.today.late) ? 1 : 0), awake: AWAKE(h)
   }
 }
@@ -76,7 +76,7 @@ function planOf(info) {
 // What the makers of people and of paths need to know about the day.
 const PIECE = { christmas: firtree, easter: lilies }, piece = info => PIECE[info.feast?.name]   // what stands in the middle of the floor over a holiday
 const setDay = (info, dancing) => { dressFor(info); walkRound([...(piece(info) ? [[...TREE, 2.5]] : []), ...(dancing ? [[...DANCE, 3.5], [...BAND, 2.2]] : [])], dancing) }
-const make = (plan, s) => { if (!s.trips) { setDay(plan.info, music(plan.info) && s.from < DANCING[1] && s.to > DANCING[0]); const all = s.make(); for (const p of all) if (p.legs.length) inTheRain(p, plan.info.sky, caught); s.trips = all.filter(p => p.legs.length && p.from >= 0).map(p => p.ready()); s.things = all.things ?? []; s.draws = all.draws ?? []; plan.made.add(s) } return s }
+const make = (plan, s) => { if (!s.trips) { setDay(plan.info, music(plan.info) && s.from < DANCING[1] && s.to > DANCING[0]); const all = s.make(); for (const p of all) if (p.legs.length) inTheRain(p, plan.info.sky, caught); s.trips = all.filter(p => p.legs.length && p.from >= 0).map(p => p.ready()); s.spans = Float64Array.from(s.trips.flatMap(p => [p.from, p.to])); s.things = all.things ?? []; s.draws = all.draws ?? []; plan.made.add(s) } return s }
 const infoOf = (frame, back) => { const r = back ? frame.yesterday : frame.today, day = frame.local.day - back; return { key: `${day} ${r.mix}`, day, weekday: (frame.local.weekday + 7 - back) % 7, late: r.late, story: r.story, events: r.events, warm: r.warm, sky: r.sky, feast: r.feast, fall: frame.local.yearDay > 243 } }
 
 const CLERKS = Array.from({ length: 9 }, (_, i) => { const p = new Trip('ticket clerk ' + (i + 1), { hat: null, wear: 'suit', c: { coat: ['#143f48', '#33211a', '#2b5257'][i % 3], hair: ['#33211a', '#c9bba0', '#5c3a20', '#141414'][i % 4], skin: SKIN[(i * 5 + 2) % 8] } }); p.at([-18.95, 0], 0).stay('serve', { lasts: 90000, z: 22.4 + (i + 0.5) * 36.6 / 9 + [0.2, -0.3, 0.1, 0, 0.35, -0.2, 0.15, -0.1, 0.2][i], dir: PI / 2 + [0, 0.5, -0.3, 0.2, 0, -0.5, 0.3, 0, -0.2][i] }); return p })
@@ -90,31 +90,43 @@ export function hall(frame) {
   for (const back of frame.yesterday && t < 7200 ? [1, 0] : [0]) {
     const plan = planOf(infoOf(frame, back)), s = t + back * 86400, slot = plan.slots[Math.floor(s / STEP)] ?? []
     for (const scene of slot) if (s >= scene.from && s < scene.to) {
-      make(plan, scene); for (const p of scene.trips) if (s >= p.from && s < p.to) trips.push(back ? late(p) : p)
-      for (const q of scene.things) if (s >= q.from && s < q.to) { const o = thingAt(q, s); things.push(o); if (q.wide) fixed.push(q.solid ??= { x: q.x, z: q.y, wide: q.wide, from: q.from, to: q.to }) }
+      make(plan, scene); const all = scene.trips, spans = scene.spans; for (let i = 0; i < all.length; i++) if (s >= spans[2 * i] && s < spans[2 * i + 1]) trips.push(back ? late(all[i]) : all[i])
+      for (const q of scene.things) if (s >= q.from && s < q.to) { const o = thingAt(q, s); things.push(o); if (q.wide) fixed.push(q.solid ??= { x: q.x + (q.across ?? 0), z: q.y, wide: q.wide, from: q.from, to: q.to }) }
     }
     for (const scene of slot) if (scene.draws && s >= scene.from && s < scene.to) for (const q of scene.draws) if (t >= q.from - 1 && s < q.to + 6) { if (q.trip) { spotAt(q.trip, s, S); draws.push({ ...q, x: S[0], z: S[1] }) } else draws.push(q) }
     // Get one scene ready before it is needed, so a whole train never has to be thought up in one frame.
     const next = plan.slots[Math.floor((s + 60) / STEP)] ?? []; for (const q of next) if (!q.trips && q.from < s + 60 && q.from > s) { make(plan, q); break }
     if (plan.made.size > 700) for (const q of plan.made) if (q.to < s - 60 || q.from > s + 1200) { q.trips = q.things = q.draws = null; plan.made.delete(q) }
   }
-  const people = move(trips, t, fixed, draws), done = new Set(), out = []
-  for (const p of people) { if (done.has(p.id)) continue; done.add(p.id); if (p.look.cart) { things.push({ id: p.id, model: p.look.cart, x: p.x, y: p.y, up: p.gate ? p.up : 0, dir: p.dir, gate: p.gate }); continue }
+  const people = move(trips, t, fixed, draws), done = new Set(), out = [], cases = []
+  for (const p of people) { if (done.has(p.id)) continue; done.add(p.id); if (p.trip.rolls) { things.push({ id: p.id, model: p.look.cart, x: p.x, y: p.y, up: p.gate ? p.up : 0, dir: p.dir, gate: p.gate, cart: true }); continue }
     if (p.down) { // a case put down stays where it was put, however its owner turns
-      const L = p.trip.legs; let i = p.trip.i, j = i; while (L[i - 1]?.down) i--; while (L[j + 1]?.down) j++
-      const s = p.since + L[p.trip.i].t0 - L[i].t0, u = p.left + L[j].t1 - L[p.trip.i].t1, k = smooth(0, 0.8, s) * smooth(0, 0.8, u), by = (x, z, d) => [x + Math.cos(d) * 0.42 + Math.sin(d) * 0.12, z - Math.sin(d) * 0.42 + Math.cos(d) * 0.12], [ax, az] = by(p.x, p.y, p.dir), d = L[i].dir, [bx, bz] = by(L[i].x, L[i].z, d)
-      things.push({ id: p.id + '’s case', model: SUITCASE, x: lerp(ax, bx, k), y: lerp(az, bz, k), dir: p.dir + 0.25 + Math.atan2(Math.sin(d - p.dir), Math.cos(d - p.dir)) * k, up: p.up + 0.3 * (1 - k) }) }
+      const { k, hand, was, leg, what } = bag(p.trip, t), side = was ? 0.36 : -0.36, h = p.look.h ?? 1, d = leg.dir + (leg.under ? PI / 2 : 0.2) * (was ? 1 : -1), bx = leg.under ? leg.x : leg.x + Math.cos(leg.dir) * side + Math.sin(leg.dir) * 0.1, bz = leg.under ? leg.z : leg.z - Math.sin(leg.dir) * side + Math.cos(leg.dir) * 0.1; grasp(p.look, p.x, p.up, p.y, p.dir, p.pose, hand, S)
+      const put = { id: p.id + '’s case', model: luggage(what, p.look.c.bag, h), deep: leg.under ? leg.z + 0.12 * k : undefined, x: lerp(S[0], bx, k), y: lerp(S[2], bz, k), dir: p.dir + Math.atan2(Math.sin(d - p.dir), Math.cos(d - p.dir)) * k, up: p.up + Math.max(0, S[1] - p.up - DROP(what) * h) * (1 - k) }; things.push(put); cases.push(put) }
+    if (p.still !== undefined) p.deep ??= p.still   // whoever stands close to somebody else stays in front of them, or behind, however they shift their weight
     out.push(p) }
+  // Long things are no point on the floor. Whoever stands on a side of a trolley or a bench that we can see is in front of it, all the way along; whoever stands on another side is behind.
+  // The thing takes its turn accordingly. Only those who cover it or are covered by it count, so that it is never seen to change.
+  const seats = SEATS.map(q => ({ ...q }))
+  for (const q of [...things, ...seats]) { const box = q.model === bench ? [-0.3, 0.42, -2.6, 2.6] : q.cart ? [-0.52, 0.52, -1.3, 1.06] : null; if (!box || q.up > 0.1) continue
+    const [u0, u1, w0, w1] = box, c = Math.cos(q.dir), s = Math.sin(q.dir), local = (dx, dz) => [dx * c - dz * s, dx * s + dz * c], [eu, ew] = local(EYE[0] - q.x, -q.y), across = [[u0, w0], [u0, w1], [u1, w0], [u1, w1]].map(([u, w]) => (q.x + u * c + w * s - EYE[0]) / Math.max(1, q.y - u * s + w * c)), left = Math.min(...across), right = Math.max(...across)
+    let front = -1e9, back = 1e9; const behind = []
+    for (const p of [...out, ...cases]) { const dx = p.x - q.x, dz = p.y - q.y; if (dx * dx + dz * dz > 18 || p.up > 0.1 || p.gate) continue; const at = (p.x - EYE[0]) / p.y, wide = 0.42 / p.y; if (at + wide < left || at - wide > right) continue
+      const [u, w] = local(dx, dz), y = p.deep ?? p.y, gaps = [u - u1, u0 - u, w - w1, w0 - w], most = Math.max(...gaps), seen = [eu > u1, eu < u0, ew > w1, ew < w0]
+      // On a side we see and on one we don't means past the end of it: neither covers the other, and they keep the turn they have.
+      const before = gaps.some((g, i) => seen[i] && (g >= 0 || g === most)), beyond = gaps.some((g, i) => !seen[i] && (g >= 0 || most < 0 && g === most))
+      if (before && !beyond) front = Math.max(front, y); else if (beyond && !before) { back = Math.min(back, y); behind.push(p) } }
+    let o = q.deep ?? q.y; if (back <= o) o = back - 0.005; if (front >= o) o = front + 0.005; q.deep = o; for (const p of behind) { const y = p.deep ?? p.y; if (y <= o) p.deep = o + 0.01 + (y - o) * 0.001 } }
   CLERKS.forEach((p, i) => { if (now.windows[i]) out.push(fixture(p, t, 'clerk', true)) })   // they come and go through the office behind the glass
   INSIDE.forEach((p, i) => { if (now.kiosk > 0.9 && (i === 0 || between(frame.local.hour, 6.5, 22))) out.push(fixture(p, t, 'desk', true)) })   // and these by the little door at the back of the desk
-  return { people: out, things: [...things, ...extras(frame, out)] }
+  return { people: out, things: [...seats, ...things, ...extras(frame, out)] }
 }
 // Yesterday's people who are still about after 04:00: the same trips, on today's clock.
 function late(p) { if (p.today) return p.today; const q = Object.assign(Object.create(Trip.prototype), p, { shifted: true, legs: p.legs.map(l => ({ ...l, born: l.t0, t0: l.t0 - 86400, t1: l.t1 - 86400 })), dries: p.dries - 86400, brolly: p.brolly && { ...p.brolly, shut: p.brolly.shut - 86400, open: p.brolly.open - 86400 }, moments: undefined }); q.legs.owner = p.legs.owner === p ? q : null; q.i = 0; return p.today = q.ready() }
 export const cast = frame => hall(frame).people
 
 // A thing stands where it was put. Before that it comes in with somebody, and later it goes out with somebody.
-const S = [0, 0, 0, 0], SUITCASE = trunk(0.56, 0.4, 0.18, '#7a4f29')
+const S = [0, 0, 0, 0]
 const held = ({ trip, ahead = 0.5, side = 0, up = 0.8 }, t) => { carriedAt(trip, t, S); const [x, z, d] = S; return [x + Math.sin(d) * ahead + Math.cos(d) * side, z + Math.cos(d) * ahead - Math.sin(d) * side, height(x, z) + up, d] }
 // How far round it turns on its way from one hold to the next. Which way is settled once, halfway.
 const round = (how, turned, t0, t1, t) => { const w = d => Math.atan2(Math.sin(d), Math.cos(d)); how.sure ??= w(turned((t0 + t1) / 2)); return how.sure + w(turned(t) - how.sure) }
@@ -124,11 +136,11 @@ function thingAt(q, t) {
   if (q.sway) { o.x += swing(t, 0); o.up += swing(t, 1) }
   if (q.in && t < q.in.t1) move(q.in, smooth(q.in.t0, q.in.t1, t)); else if (q.out && t > q.out.t0) move(q.out, 1 - smooth(q.out.t0, q.out.t1, t)); return o
 }
-const SEATS = [31.5, 44.5, 57].map((z, i) => ({ id: 'bench ' + i, model: bench, x: 15.2, y: z, deep: z + 2.6, dir: 0, up: 0 })), swing = (t, k) => k ? Math.sin(t / 2.3 + 1) * 0.04 : Math.sin(t / 1.7) * 0.05
+const BENCHES = [31.5, 44.5, 57], SEATS = BENCHES.map((z, i) => ({ id: 'bench ' + i, model: bench, x: 15.2, y: z, deep: z + 2.6, dir: 0, up: 0 })), swing = (t, k) => k ? Math.sin(t / 2.3 + 1) * 0.04 : Math.sin(t / 1.7) * 0.05
 const CENTRE = Object.fromEntries(Object.entries(PIECE).map(([name, model]) => [name, { id: name, model, x: TREE[0], y: TREE[1], dir: 0, up: 0 }]))
 const CHESS = [{ id: 'chess table', model: table, x: CHESSTABLE[0], y: CHESSTABLE[1], dir: 0, up: 0 }, ...[-1, 1].map(k => ({ id: 'chess chair ' + k, model: chair, x: CHESSTABLE[0] + k * 0.78, y: CHESSTABLE[1], dir: k * -PI / 2, up: 0, deep: CHESSTABLE[1] + 0.2 }))]
 function extras(frame, people) {
-  const out = [...SEATS, ...CHESS], t = frame.local.ms / 1000, { story, events } = frame.today, loose = events.balloon && t > events.balloon.at + 190   // until then it is on its way up (see regulars.js)
+  const out = [...CHESS], t = frame.local.ms / 1000, { story, events } = frame.today, loose = events.balloon && t > events.balloon.at + 190   // until then it is on its way up (see regulars.js)
   const middle = CENTRE[frame.today.feast?.name]; if (middle) out.push(middle)
   if (loose || story.balloon) out.push({ id: 'balloon', model: balloon, x: KIOSK[0] + 0.1 + swing(t, 0), y: KIOSK[1], up: 9.5 - (loose ? 0 : 0.25 * (1 - story.balloon / 7)) + swing(t, 1), dir: 0, deep: 27 })
   return out
@@ -144,6 +156,6 @@ export function birds(frame) {
   return out
 }
 // where the stone is wet: the mops at night, and what everybody brings in from the street
-export const wet = frame => { const h = frame.local.hour, { damp } = weather(frame); return damp > 0.02 && !(h >= 1 && h < 5) ? [1, 13.5, 15, 9.5, damp * 0.9] : h >= 1 && h < 5 ? [4.5, 21.5, 7.5, 5, smooth(1, 1.4, h) * smooth(5, 4, h)] : [0, 0, 1, 1, 0] }
+export const wet = frame => { const h = frame.local.hour, { damp } = weather(frame); return damp > 0.02 && !(h >= 1 && h < 5) ? [1, 13.5, 15, 9.5, damp * 0.9] : h >= 1 && h < 5 ? h < 2.2 ? [0.6, 39, 8.5, 5.6, smooth(1, 1.4, h) * smooth(2.2, 1.9, h)] : [4.5, 21.5, 7.5, 5, smooth(2.2, 2.7, h) * smooth(5, 4, h)] : [0, 0, 1, 1, 0] }
 export { REGULARS }
 export default { days, initial: {}, rules: {} }

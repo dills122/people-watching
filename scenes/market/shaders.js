@@ -31,14 +31,21 @@ void main() { vec2 p = vec2(vUv.x * 1600., (1. - vUv.y) * 900.); vec4 g = textur
   float s = 0.; if (uWet > .01 && n.y > .92 && w.y < .25) for (int i = 0; i < uLamps; i++) { vec4 l = uLamp[i]; float m = FL / l.z, x = 800. + l.x * m, y0 = HZ + CAM * m, y1 = y0 + l.y * m, d = (p.x - x) / (3. + .055 * abs(p.y - y0)); s += uLampC[i].r * exp(-d * d) * smoothstep(y0 - 3., y0 + 8., p.y) * exp(-max(0., p.y - y1) / (1.6 * m)); }
   o = vec4(lampAt(w, n, .35), s * uWet); }`]
 // ---- shadows of people and beasts, laid on the ground
-export const FIGURE = `in vec4 aA, aR, aO, aF; in uvec4 aC, aD; uniform vec2 uPeople, uThings;
+// Two pictures of the same figure can lie over each other, one giving way to the other: from step to step, in a turn, or from pose to pose.
+export const FIGURE = `in vec4 aA, aR, aO, aF; in uvec4 aC, aD; in vec4 aG, aI; uniform vec2 uPeople, uThings; out vec2 vT, vU; flat out vec4 vBoxA, vBoxB; flat out vec2 vMix;
+float far() { return aO.z + (aF.w > 5. ? aF.w - 10. : 0.); } // somebody can be drawn a little nearer or further off than they stand; their light and shadow stay where they are
+vec2 corner(vec2 c, vec2 sheet) { vec2 k = aA.z * vec2(aF.z, 1.), ka = k * vec2(aF.x, 1.), kb = k * vec2(aI.z, 1.), a0 = -aO.xy * ka, a1 = (aR.zw - aO.xy) * ka, lo = min(a0, a1), hi = max(a0, a1);
+  if (aI.w > 0.) { vec2 b0 = -aI.xy * kb, b1 = (aG.zw - aI.xy) * kb; lo = min(lo, min(b0, b1)); hi = max(hi, max(b0, b1)); }
+  vec2 l = mix(lo, hi, c); vT = (aR.xy + aO.xy + l / ka) / sheet; vU = aI.w > 0. ? (aG.xy + aI.xy + l / kb) / sheet : vec2(0.); vBoxA = vec4(aR.xy, aR.xy + aR.zw) / sheet.xyxy; vBoxB = vec4(aG.xy, aG.xy + aG.zw) / sheet.xyxy; vMix = vec2(aI.w, aI.z * aF.x); return l; }
+`, FIGURE_IN = `in vec2 vT, vU; flat in vec4 vBoxA, vBoxB; flat in vec2 vMix; float inside(vec2 t, vec4 b) { vec2 q = step(b.xy, t) * step(t, b.zw); return q.x * q.y; }
 `
-export const CAST = [HEAD + FIGURE + `uniform vec3 uSunDir; uniform float uReach; out vec2 vT; flat out float vMode;
-void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); vMode = aO.w; vec2 l = (c * aR.zw - aO.xy) * aA.z * vec2(aF.x * aF.z, 1.); float a = aA.w, m = FL / aO.z; l = vec2(l.x * cos(a) - l.y * sin(a), l.x * sin(a) + l.y * cos(a)) / m;
-  float H = aF.y - l.y; vec2 s = -normalize(uSunDir.xz), w = vec2(-s.y, s.x); if (w.x < 0.) w = -w; vec2 g = vec2((aA.x - 800.) / m, aO.z) + w * l.x + s * H * uReach;
-  g.y = max(g.y, 15.); vec2 p = vec2(800. + g.x * FL / g.y, HZ + CAM * FL / g.y); vT = (aR.xy + c * aR.zw) / (vMode > .5 && vMode < 1.5 ? uPeople : uThings); gl_Position = vec4(p.x / 800. - 1., 1. - p.y / 450., 0., 1.); if (aF.w < .5) gl_Position = vec4(2., 2., 2., 1.); }`,
-HEAD + `in vec2 vT; flat in float vMode; out vec4 o; uniform sampler2D uP0, uP1, uP2, uThing;
-void main() { vec2 dx = dFdx(vT) * 2.2, dy = dFdy(vT) * 2.2; float a = vMode > .5 ? dot(textureGrad(uP0, vT, dx, dy).rgb + textureGrad(uP1, vT, dx, dy).rgb, vec3(1.)) + textureGrad(uP2, vT, dx, dy).r : textureGrad(uThing, vT, dx, dy).a; o = vec4(min(a, 1.), 0., 0., 1.); }`]
+export const CAST = [HEAD + FIGURE + `uniform vec3 uSunDir; uniform float uReach; flat out float vMode;
+void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); vMode = aO.w; vec2 l = corner(c, vMode > .5 && vMode < 1.5 ? uPeople : uThings); float a = aA.w, m = FL / far(); l = vec2(l.x * cos(a) - l.y * sin(a), l.x * sin(a) + l.y * cos(a)) / m;
+  float H = aF.y - l.y; vec2 s = -normalize(uSunDir.xz), w = vec2(-s.y, s.x); if (w.x < 0.) w = -w; vec2 g = vec2((aA.x - 800.) / m, far()) + w * l.x + s * H * uReach;
+  g.y = max(g.y, 15.); vec2 p = vec2(800. + g.x * FL / g.y, HZ + CAM * FL / g.y); gl_Position = vec4(p.x / 800. - 1., 1. - p.y / 450., 0., 1.); if (aF.w < .5) gl_Position = vec4(2., 2., 2., 1.); }`,
+HEAD + FIGURE_IN + `flat in float vMode; out vec4 o; uniform sampler2D uP0, uP1, uP2, uThing;
+float dark(vec2 t, vec2 dx, vec2 dy) { return min(1., vMode > .5 ? dot(textureGrad(uP0, t, dx, dy).rgb + textureGrad(uP1, t, dx, dy).rgb, vec3(1.)) + textureGrad(uP2, t, dx, dy).r : textureGrad(uThing, t, dx, dy).a) * (vMode > 1. && vMode < 1.5 ? 1. - (vMode - 1.) / .4 : 1.); }
+void main() { vec2 dx = dFdx(vT) * 2.2, dy = dFdy(vT) * 2.2, ex = dFdx(vU) * 2.2, ey = dFdy(vU) * 2.2; float ia = inside(vT, vBoxA), ib = vMix.x > 0. ? inside(vU, vBoxB) : 0.; if (ia + ib < .5) discard; float a = ia > 0. ? dark(vT, dx, dy) : 0.; if (vMix.x > 0.) a = mix(a, ib > 0. ? dark(vU, ex, ey) : 0., vMix.x); o = vec4(a, 0., 0., 1.); }`]
 export const TOUCH = [HEAD + `in vec4 aA; out vec2 vC; void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.; vC = c; vec2 p = aA.xy + c * aA.zw; gl_Position = vec4(p.x / 800. - 1., 1. - p.y / 450., 0., 1.); }`, HEAD + `in vec2 vC; out vec4 o; void main() { o = vec4(0., 1. - smoothstep(.1, 1., length(vC)), 0., 1.); }`]
 // ---- how the ground lies: where puddles gather (x), how even it is (y), the ways people beat through the snow (z), grit (w)
 export const LIE = [QUAD, HEAD + `in vec2 vUv; out vec4 o; uniform sampler2D uShape, uClouds;
@@ -98,21 +105,24 @@ void main() { vec2 p = vUv * uBack.xy + uBack.zw; p.y = uBack.w + (1. - vUv.y) *
   if (sky_) k = mix(k, mix(sky(p), uHaze, clamp(uMist * mix(.25, .92, uFog), 0., .92)), smoothstep(.0, .9, m.b));
   o = vec4(k, 1.); }`]
 // ---- people, beasts, stalls
-export const SPRITES = [HEAD + FIGURE + LAMPS + `out vec2 vT, vPic; out vec3 vW, vLamp; flat out float vMode, vFlip; flat out vec2 vLSide; flat out vec3 c0, c1, c2, c3, c4, c5;
+export const SPRITES = [HEAD + FIGURE + LAMPS + `out vec2 vPic; out vec3 vW, vLamp; flat out float vMode, vFlip; flat out vec2 vLSide; flat out vec3 c0, c1, c2, c3, c4, c5;
 vec3 un(uint c) { return vec3(float(c >> 16), float((c >> 8) & 255u), float(c & 255u)) / 255.; }
-void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); vMode = aO.w; vFlip = aF.x; vec2 l = (c * aR.zw - aO.xy) * aA.z * vec2(aF.x * aF.z, 1.); float a = aA.w; l = vec2(l.x * cos(a) - l.y * sin(a), l.x * sin(a) + l.y * cos(a));
-  vec2 p = aA.xy + l; float m = FL / aO.z; vPic = p; vW = vec3((p.x - 800.) / m, aF.y - l.y / m, aO.z); vT = (aR.xy + c * aR.zw) / (vMode > .5 && vMode < 1.5 ? uPeople : uThings); gl_Position = at(p, vMode > 1.5 && vMode < 2.5 ? 14. : aO.z - .02);
-  c0 = un(aC.x); c1 = un(aC.y); c2 = un(aC.z); c3 = un(aC.w); c4 = un(aD.x); c5 = un(aD.y); vec3 mid = vec3((aA.x - 800.) / m, aF.y + 1.1, aO.z); vec3 A = lampAt(mid, vec3(-.8, .1, -.6), .5), B = lampAt(mid, vec3(.8, .1, -.6), .5); vLamp = max(A, B) + .25 * min(A, B); float s = dot(A + B, vec3(1.)); vLSide = vec2(s > .001 ? dot(B, vec3(1.)) / s : .5, min(s, 1.)); }`,
-HEAD + TOWN + `in vec2 vT, vPic; in vec3 vW, vLamp; flat in float vMode, vFlip; flat in vec2 vLSide; flat in vec3 c0, c1, c2, c3, c4, c5; out vec4 o; uniform sampler2D uP0, uP1, uP2, uThing; uniform float uFace, uSide;
+void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); vMode = aO.w; vFlip = aF.x; vec2 l = corner(c, vMode > .5 && vMode < 1.5 ? uPeople : uThings); float a = aA.w; l = vec2(l.x * cos(a) - l.y * sin(a), l.x * sin(a) + l.y * cos(a));
+  vec2 p = aA.xy + l; float m = FL / far(); vPic = p; vW = vec3((p.x - 800.) / m, aF.y - l.y / m, far()); gl_Position = at(p, vMode > 1.5 && vMode < 2.5 ? 14. : aO.z - .02);
+  c0 = un(aC.x); c1 = un(aC.y); c2 = un(aC.z); c3 = un(aC.w); c4 = un(aD.x); c5 = un(aD.y); vec3 mid = vec3((aA.x - 800.) / m, aF.y + 1.1, far()); vec3 A = lampAt(mid, vec3(-.8, .1, -.6), .5), B = lampAt(mid, vec3(.8, .1, -.6), .5); vLamp = max(A, B) + .25 * min(A, B); float s = dot(A + B, vec3(1.)); vLSide = vec2(s > .001 ? dot(B, vec3(1.)) / s : .5, min(s, 1.)); }`,
+HEAD + TOWN + FIGURE_IN + `in vec2 vPic; in vec3 vW, vLamp; flat in float vMode, vFlip; flat in vec2 vLSide; flat in vec3 c0, c1, c2, c3, c4, c5; out vec4 o; uniform sampler2D uP0, uP1, uP2, uThing; uniform float uFace, uSide;
 vec3 tint(vec3 c, float s) { float l = dot(c, vec3(.3, .59, .11)); vec3 d = c * vec3(.56 + .14 * l, .44 + .22 * l, .46 + .20 * l), h = mix(c, vec3(1., .968, .894), .42); return s < .5 ? mix(d, c, s * 2.) : mix(c, h, s * 2. - 1.); }
-void main() { vec2 dx = dFdx(vT) * .8, dy = dFdy(vT) * .8; vec3 c; float a;
+void main() { vec2 dx = dFdx(vT) * .8, dy = dFdy(vT) * .8, ex = dFdx(vU) * .8, ey = dFdy(vU) * .8; vec3 c; float a, two = vMix.x, ia = inside(vT, vBoxA), ib = two > 0. ? inside(vU, vBoxB) : 0.; if (ia + ib < .5) discard;
   if (vMode > 1.5) { vec4 t = textureGrad(uThing, vT, dx, dy); if (t.a < .01) discard; vec2 uv = vec2(vPic.x / 1600., 1. - vPic.y / 900.); vec4 g = texture(uShape, uv); Lit l = townLight(uv, vPic, g); o = vec4(wrapUp(t.rgb / t.a, l.light, l.glow, vPic, g.w) * t.a, t.a) * (vMode < 2.5 ? 1. - (vMode - 2.) / .4 : 1.); return; }
+  // The empty parts of the box go first: only what is painted is worth asking the sun about.
+  bool who = vMode > .5; vec3 p, q, r; float s = 0.; vec4 t;
+  if (who) { p = textureGrad(uP0, vT, dx, dy).rgb * ia; q = textureGrad(uP1, vT, dx, dy).rgb * ia; r = textureGrad(uP2, vT, dx, dy).rgb * ia;
+    if (two > 0.) { vec3 z = textureGrad(uP2, vU, ex, ey).rgb * ib; if (vMix.y < 0.) z = z.rbg; p = mix(p, textureGrad(uP0, vU, ex, ey).rgb * ib, two); q = mix(q, textureGrad(uP1, vU, ex, ey).rgb * ib, two); r = mix(r, z, two); } s = dot(p + q, vec3(1.)); a = min(1., s + r.r) * (1. - (vMode - 1.) / .4); if (a < .02) discard; }
+  else { t = textureGrad(uThing, vT, dx, dy) * ia; if (two > 0.) t = mix(t, textureGrad(uThing, vU, ex, ey) * ib, two); if (vMode > .01) t *= (vMode - .02) / .4; a = t.a; if (a < .01) discard; } // between 0 and a half the mode says how far something has faded
   vec3 to = uSunDir * .55; float vis = vW.z > 120. ? 1. : sunNear(vW + to + vec3(0., .12, -.25), .0008), side = uSide; vec3 key = uSun * vis * uFace;
   vec3 L = uAmb * mix(1.44 - .42 * vis * uUp, 1.16, uDark) + key + uBounce * .8;
-  if (vMode > .5) { vec3 p = textureGrad(uP0, vT, dx, dy).rgb, q = textureGrad(uP1, vT, dx, dy).rgb, r = textureGrad(uP2, vT, dx, dy).rgb; float s = dot(p + q, vec3(1.)); a = min(1., s + r.r); if (a < .02) discard;
-    side = mix(side, vLSide.x, clamp(vLSide.y * 1.2 - dot(key, vec3(.9)), 0., 1.)); if (vFlip < 0.) side = 1. - side; float form = s > .003 ? clamp(mix(r.g, r.b, side) / s, 0., 1.) : .5; form = mix(.5, form, .72 + .28 * max(vis * uUp, vLSide.y));
-    c = tint(c0, form) * p.r + tint(c1, form) * p.g + tint(c2, form) * p.b + tint(c3, form) * q.r + tint(c4, form) * q.g + tint(c5, form) * q.b; c = c / max(s, 1.) + vec3(.150, .094, .063) * r.r; }
-  else { vec4 t = textureGrad(uThing, vT, dx, dy); if (vMode > .01) t *= (vMode - .02) / .4; a = t.a; if (a < .01) discard; c = t.rgb; } // between 0 and a half the mode says how far something has faded
+  if (who) { side = mix(side, vLSide.x, clamp(vLSide.y * 1.2 - dot(key, vec3(.9)), 0., 1.)); if (vFlip < 0.) side = 1. - side; float form = s > .003 ? clamp(mix(r.g, r.b, side) / s, 0., 1.) : .5; form = mix(.5, form, .72 + .28 * max(vis * uUp, vLSide.y));
+    c = tint(c0, form) * p.r + tint(c1, form) * p.g + tint(c2, form) * p.b + tint(c3, form) * q.r + tint(c4, form) * q.g + tint(c5, form) * q.b; c = (c / max(s, 1.) + vec3(.150, .094, .063) * r.r) * (1. - (vMode - 1.) / .4); } else c = t.rgb;
   L *= mix(.86, 1., smoothstep(-.1, 1.0, vW.y)); c = c * L + c * vLamp * (1. - .55 * min(L, vec3(1.)));
   float hz = thick(vW.z) + smoothstep(60., 190., vW.z) * mix(.10, .34, uDark); o = vec4(mix(c, uHaze * a, clamp(hz, 0., .93)), a); }`]
 // ---- smoke, flames, haloes, water

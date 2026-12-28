@@ -5,14 +5,19 @@ import { HOUR, MINUTE } from '../../engine/living-timeline.js'
 import { dice } from '../../jam/people.js'
 import { PEOPLE } from './people.js'
 import { SPOTS, route, hidden, clash, partOf, DOORS } from './spots.js'
-import { ROOMS } from './place.js'
-import { PORTABLE } from './motion.js'
+import { ROOMS, M } from './place.js'
+import { PORTABLE, BRINGS, bearing, between } from './motion.js'
+import { acting, OLD } from './acts.js'
 import { wetAt, lying } from './weather.js'
 import { WEEKDAY, FREE, SUMMER, LATER, BIRTHDAY, ABOUT, BREAKS, FRONT, LOAD } from './days.js'
 
 export const clock = text => { const [h, m = 0] = text.split(':').map(Number); return ((h + 20) % 24) * HOUR + m * MINUTE }
-const home = id => 'in:' + (PEOPLE[id].flat ?? 'hall'), TURN = .5, SIT = 1.15, HOLD = 1.3, ACT = .5
-export const PACE = id => PEOPLE[id].S < 60 ? .55 : PEOPLE[id].kid ? 1.35 : ['nonna', 'abe', 'morris', 'esther', 'pilar', 'post'].includes(id) ? .88 : 1.15
+const home = id => 'in:' + (PEOPLE[id].flat ?? 'hall')
+// The pace of the place, in one spot. Seconds to turn round, to sit down, to pick something up, to begin; and for a walk, to get going or
+// to come to a stop. PACE is metres a second on the flat: nobody here has a train to catch.
+const TURN = 1.05, SIT = 2.1, HOLD = 2.3, ACT = 1.2, EASE = 1.05, BEND = .5, HALLS = 1.1
+export const PACE = id => { const p = PEOPLE[id]; return p.S < 60 ? .42 : OLD.has(id) ? .5 : p.kid ? .7 + p.seed % 4 * .035 : .62 + p.seed % 7 * .028 }
+const DOWN = Math.round((TURN * .7 + .1 + HOLD * .5) * 1000) // how long after somebody arrives whatever they carried is on the ground
 
 // "7:25 out | 7:50 c0.chair eat | - home"  ->  blocks, with everybody a few minutes early or late.
 function blocks(id, text, random, cold) {
@@ -94,7 +99,9 @@ export function planDay(now) {
   order.sort((a, b) => a[0] - b[0])
   for (const [rank, b, id] of order) {
     if (rank === 3 && b.to - b.from < 90 * MINUTE && random(id, b.from, 'elsewhere') < .06) { b.place = home(id); delete b.doing; continue }
-    if (!b.close && !b.fixed && !free(b.place, b.from, b.to, id, b.joint)) { const spot = SPOTS[b.place], room = spot.room, other = room && !b.joint && Object.values(SPOTS).find(s => s.room === room && s.layer === 'room' && s.act !== 'sleep' && (!b.keep || s.seat === null) && !/fit|kneel|mid|set|wait|stool|teach/.test(s.name) && free(s.name, b.from, b.to, id)); if (other) { b.place = other.name; if (!b.keep) b.doing = other.seat === null ? other.act : spot.seat === null || !b.doing ? other.act : b.doing } else { b.place = home(id); delete b.doing; continue } }
+    // Somebody whose bed still has company beside it waits in the back room, and turns in when it is free.
+    if (rank === 2 && !b.fixed && !free(b.place, b.from, b.to, id, b.joint)) { let t = b.from; while (t < b.to - 20 * MINUTE && !free(b.place, t, b.to, id, b.joint)) t += 5 * MINUTE; if (t < b.to - 20 * MINUTE) { people[id].splice(people[id].indexOf(b), 0, { place: home(id), from: b.from, to: t }); b.from = t } }
+    if (!b.close && !b.fixed && !free(b.place, b.from, b.to, id, b.joint)) { const spot = SPOTS[b.place], room = spot.room, other = room && !b.joint && rank !== 2 && Object.values(SPOTS).find(s => s.room === room && s.layer === 'room' && s.act !== 'sleep' && (!b.keep || s.seat === null) && !/fit|kneel|mid|set|wait|stool|teach/.test(s.name) && free(s.name, b.from, b.to, id)); if (other) { b.place = other.name; if (!b.keep) b.doing = other.seat === null ? other.act : spot.seat === null || !b.doing ? other.act : b.doing } else { b.place = home(id); delete b.doing; continue } }
     take(b, id)
   }
   // The rest of a day at home: this and that, in whichever room is free.
@@ -104,7 +111,8 @@ export function planDay(now) {
     list.forEach((b, i) => {
       const asleep = i === 0 || i === list.length - 1 || i === 1 && list[0].sure || i < 3 && b.to < 3 * HOUR; if (b.place !== home(id) || asleep || b.sure) { out.push(b); lastPlace = b.place; return }
       let at = b.from; const quiet = now.birthday && b.from < 16.2 * HOUR && b.to > 14.95 * HOUR // on the picture's own evening the rooms are as they were painted
-      while (b.to - at > 5 * MINUTE) {
+      const late = (PEOPLE[id].kid ? 18.2 : 20.3) * HOUR // after that a room at the back means bed
+      while (b.to - at > 5 * MINUTE && at < late) {
         const h = (at / HOUR + 4) % 24, r = random(id, 'about', n++), hush = quiet && at < 16.05 * HOUR && at > 14.5 * HOUR; let to = Math.min(b.to, at + (6 + 26 * random(id, 'how long', n)) * MINUTE); if (b.to - to < 4 * MINUTE) to = b.to
         if (quiet && at <= 14.5 * HOUR && to > 15.05 * HOUR) to = 15 * HOUR
         if (hush) { to = Math.min(b.to, 16.05 * HOUR); out.push({ ...b, from: at, to }); at = to; continue }
@@ -120,9 +128,9 @@ export function planDay(now) {
     let n = 0; const all = people[id]
     for (const b of all) {
       const list = BREAKS[b.place], who = b.joint === 'dance' ? 'dance' : id; if (!list || b.to - b.from < 7 * MINUTE || b.close || SETTLED.test(b.doing || '')) continue
-      const pause = (at, k) => { const h = at / HOUR; return (h > 13 && h < 19 ? 6 + 13 * random(who, 'pause', b.joint || b.from, k) : 11 + 17 * random(who, 'pause', b.from, k)) * MINUTE }
-      for (let at = b.from + pause(b.from, 0) * .7, k = 1; at < b.to - 2.5 * MINUTE; k++) {
-        const to = at + (22 + 48 * random(who, 'how long', b.from, k)) * 1000, [place, doing] = list[Math.floor(random(id, 'break', b.from, k) * list.length)].split(' '), real = place === 'home' ? home(id) : place, h = at / HOUR
+      const pause = (at, k) => { const h = at / HOUR; return (h > 13 && h < 19 ? 9 + 17 * random(who, 'pause', b.joint || b.from, k) : 15 + 21 * random(who, 'pause', b.from, k)) * MINUTE }
+      for (let at = b.from + pause(b.from, 0) * .7, k = 1; at < b.to - 3.5 * MINUTE; k++) {
+        const to = at + (45 + 85 * random(who, 'how long', b.from, k)) * 1000, [place, doing] = list[Math.floor(random(id, 'break', b.from, k) * list.length)].split(' '), real = place === 'home' ? home(id) : place, h = at / HOUR
         const still = now.birthday && h > 15.45 && h < 15.52 || airy(real) && (now.cold || !dry(h + 4)) || OPEN_AIR.test(real) && !OPEN_AIR.test(b.place) && h > 18
         if (!still && (hidden(real) || free(real, at, to, id))) { people[id] = insert(people[id], Math.floor(at), Math.floor(to), real, doing); take({ place: real, from: at, to }, id) }
         at = to + pause(to, k)
@@ -133,6 +141,9 @@ export function planDay(now) {
   const legs = new Map(), doors = {}; for (const id in people) legs.set(id, walks(id, people[id], random, now, doors))
   for (const k in doors) doors[k].sort((a, b) => a.from - b.from)
   together(legs)
+  depths(legs)
+  // the same place, but the next thing is done facing another way: they turn to it
+  for (const [id, list] of legs) { let was; for (const s of list) { if (s.kind !== 'stay' || hidden(s.place)) { was = undefined; continue } const at = SPOTS[s.place], v = bearing(acting({ doing: s.doing ?? at.act, id }, 0, { ...PEOPLE[id], dir: at.d }).v || 's', at.d); if (s.sameIn && was !== undefined && was !== v) { s.inView = was; s.turnIn = true } else delete s.turnIn; was = v } }
   return { legs, doors, lines, tables: tables(legs), kit: kit(legs), small }
 }
 
@@ -164,13 +175,13 @@ function together(legs) {
     const real = joined.filter(([a, b]) => b - a > 15e3).map(([a, b]) => [a - s.from < 6000 ? s.from : a, s.to - b < 6000 ? s.to : b]), parts = []; let t = s.from
     for (const [a, b] of real) { if (a > t) parts.push([t, a, need[1]]); parts.push([a, b, act(s)]); t = b } if (t < s.to) parts.push([t, s.to, need[1]])
     if (parts.length === 1 && parts[0][2] === act(s)) continue
-    list.splice(i, 1, ...parts.map(([from, to, doing], k) => ({ ...s, from, to, doing, sameIn: k ? true : s.sameIn, same: k < parts.length - 1 ? true : s.same, carryIn: k ? undefined : s.carryIn, carryOut: k < parts.length - 1 ? undefined : s.carryOut })))
+    list.splice(i, 1, ...parts.map(([from, to, doing], k) => ({ ...s, from, to, doing, sameIn: k ? true : s.sameIn, same: k < parts.length - 1 ? true : s.same, carryIn: k ? undefined : s.carryIn, loadIn: k ? undefined : s.loadIn, loadOut: k < parts.length - 1 ? undefined : s.loadOut, carryOut: k < parts.length - 1 ? undefined : s.carryOut })))
   }
 }
 // What is on the tables: laid thing by thing as the first one sits down, cleared the same way when the last one has gone.
 const TABLES = [['meal', /^(e0\.[we]|d2\.|e3\.eat|e4\.table)/, /^(supper|eat|toast)/], ['cards', /^(e0\.[we]|d2\.)/, /^cards/], ['quilt', /^d2\./, /^sew/], ['dominoes', /^d4\./, /^cards2/]]
 function tables(legs) {
-  const all = {}; for (const list of legs.values()) for (const s of list) if (s.kind === 'stay' && s.to - s.from > 45e3) { const act = s.doing ?? SPOTS[s.place]?.act ?? '', t = TABLES.find(([, where, what]) => where.test(s.place) && what.test(act)); if (t) (all[s.place.slice(0, 2)] ||= []).push({ kind: t[0], from: s.from + (t[0] === 'dominoes' ? 2300 : 0), to: Math.min(s.to - (t[0] === 'dominoes' ? 4600 : 0), 48 * HOUR) }) }
+  const all = {}; for (const list of legs.values()) for (const s of list) if (s.kind === 'stay' && s.to - s.from > 45e3) { const act = s.doing ?? SPOTS[s.place]?.act ?? '', t = TABLES.find(([, where, what]) => where.test(s.place) && what.test(act)); if (t) (all[s.place.slice(0, 2)] ||= []).push({ kind: t[0], from: s.from + (t[0] === 'dominoes' ? DOWN : 0), to: Math.min(s.to - (t[0] === 'dominoes' ? DOWN + 2400 : 0), 48 * HOUR) }) }
   for (const id in all) { // each sort of sitting runs on over short gaps; where two overlap the later waits until the table has been cleared
     const out = [], ends = {}; for (const e of all[id].sort((a, b) => a.from - b.from)) { const w = ends[e.kind]; if (w && e.from < w.to + 12 * MINUTE) w.to = Math.max(w.to, e.to); else out.push(ends[e.kind] = { ...e }) }
     out.sort((a, b) => a.from - b.from); for (let i = 1; i < out.length; i++) out[i].from = Math.max(out[i].from, out[i - 1].to + 6000); all[id] = out.filter(e => e.to - e.from > 20e3)
@@ -179,16 +190,16 @@ function tables(legs) {
 }
 // The card table in the yard: when the board is opened and folded, and when each crate is put down and picked up.
 function kit(legs) {
-  const out = {}; for (const list of legs.values()) for (const s of list) if (s.kind === 'stay') { const what = { 'yard.t0': 'table', 'yard.t9': 'right', 'yard.t8': 'left' }[s.place]; if (what && /unfold|setdown/.test(s.doing)) (out[what] ||= []).push({ from: s.from + 2200, to: 1e12 }); else if (what && out[what]) out[what].at(-1).to = s.to - 2200 }
+  const out = {}; for (const list of legs.values()) for (const s of list) if (s.kind === 'stay') { const what = { 'yard.t0': 'table', 'yard.t9': 'right', 'yard.t8': 'left' }[s.place]; if (what && /unfold|setdown/.test(s.doing)) (out[what] ||= []).push({ from: s.from + DOWN, to: 1e12 }); else if (what && out[what]) out[what].at(-1).to = s.to - DOWN }
   return out
 }
 export function kitAt(list, ms, long) { for (const e of list || []) if (ms >= e.from && ms < e.to) return Math.round(clamp(Math.min((ms - e.from) / long, (e.to - ms) / long)) * 40) / 40; return 0 }
-export function tableAt(list, ms) { for (const e of list || []) if (ms >= e.from - 1500 && ms < e.to + 4000) return { kind: e.kind, k: Math.ceil(clamp(Math.min((ms - e.from + 1500) / 5500, (e.to + 4000 - ms) / 5500)) * 8) / 8 }; return null }
+export function tableAt(list, ms) { for (const e of list || []) if (ms >= e.from - 1500 && ms < e.to + 4000) return { kind: e.kind, k: Math.round(clamp(Math.min((ms - e.from + 1500) / 9000, (e.to + 4000 - ms) / 5500)) * 90) / 90 }; return null }
 export function lineAt(list, ms) { let k = 0, end = 0; for (const e of list) { if (ms < e.from) break; const q = clamp((ms - e.from) / (e.to - e.from)), n = 11, s = (Math.floor(q * n) + ease_(clamp((q * n % 1) / .62))) / n; end = e.end; k = e.out ? Math.min(1, s) : 1 - Math.min(1, s) } return { k: Math.round(k * 400) / 400, end } }
 const ease_ = v => v * v * (3 - 2 * v)
 // How long the wall may go without anything new beginning, in seconds, by the hour of the clock. Where chance has left a longer
 // gap than this, somebody who was sitting or standing still gets up for something. Change these to make the house busier or calmer.
-const LULL = h => h >= 17 && h < 23 ? 18 : h >= 7 && h < 17 ? 34 : h >= 6 && h < 7 || h >= 23 && h < 24 ? 55 : 140
+const LULL = h => h >= 17 && h < 23 ? 25 : h >= 7 && h < 17 ? 44 : h >= 6 && h < 7 || h >= 23 && h < 24 ? 60 : 140
 // In the small hours there may be nobody up to do anything. Then somebody comes out for a glass of water (each of them once a night), or
 // the landing cat crosses the yard, a chimney steams, or a curtain moves. small: the ones without people in them, for the drawing.
 const NIGHT = ['sal e1.stand drink', 'dee f1.tap drink', 'betty g1.sink drink', 'loretta f2.sink drink', 'walter f2.sink drink', 'kath b1.stand drink', 'esther e0.stand drink', 'morris e0.win gaze', 'lucia d2.win gaze', 'paul d2.win drink', 'helen e3.win gaze', 'pilar e4.stand drink', 'gloria e2.pace drink', 'ned a3.stand drink', 'viktor h3.win gaze', 'finch d3.win gaze', 'odessa c0.stand drink', 'mae a2.stand drink', 'rosa c2.stand drink', 'james b2.stand drink', 'june c3.stand drink', 'hattie b3.stand drink', 'gus h2.stand drink', 'irene g0.sink drink', 'ray d1.win gaze', 'abe h4.stand drink', 'carmen a1.r baby', 'viktor s3.win gaze', 'gloria s2.win gaze', 'paul s1.win lookdown', 'artie s3.win lookdown', 'ned s1.win gaze'].map(q => q.split(' '))
@@ -202,12 +213,12 @@ function fillGaps(now, people, random, free, take, dry) {
   for (let i = 0; prev < 24 * HOUR - 2 * MINUTE;) {
     const next = starts[i] ?? 24 * HOUR, lim = LULL(prev / HOUR + 4) * 1000; if (next - prev < lim * 1.3) { prev = next; i++; continue }
     let t = prev + lim * (.7 + .5 * random('lull', n++)), done = false
-    for (; t < next - 4000 && !done; t += 3500) {
+    for (; t < Math.min(next - 4000, 24 * HOUR - 4 * MINUTE) && !done; t += 3500) { // everybody is back in place when the day turns over at four
       const h = t / HOUR, painted = long => now.birthday && t < 15.5045 * HOUR && t + long + 6000 > 15.4955 * HOUR // half past seven is kept as it was painted, for half a minute
-      const can = []; for (const [id, stays] of seated) { let k = at[id] || 0; while (k < stays.length && stays[k].to < t + 58e3) k++; at[id] = Math.min(at[id] ?? k, k); const l = stays[k]; if (l && l.from < t - 32e3 && (recent[id] ?? -1e9) < t - 13e4) can.push([id, l]) }
+      const can = []; for (const [id, stays] of seated) { let k = at[id] || 0; while (k < stays.length && stays[k].to < t + 105e3) k++; at[id] = Math.min(at[id] ?? k, k); const l = stays[k]; if (l && l.from < t - 32e3 && (recent[id] ?? -1e9) < t - 13e4) can.push([id, l]) }
       can.sort((a, b) => (recent[a[0]] ?? -4e6) - (recent[b[0]] ?? -4e6) + 9e5 * (random('who', n, a[0]) - random('who', n, b[0])))
       for (const [id, l] of can) {
-        const list = BREAKS[l.place], long = (17 + 24 * random('for', n)) * 1000, o = Math.floor(random('what', n) * list.length)
+        const list = BREAKS[l.place], long = (34 + 46 * random('for', n)) * 1000, o = Math.floor(random('what', n) * list.length)
         for (let k = 0; k < list.length && !done; k++) { const [place, doing] = list[(o + k) % list.length].split(' '), real = place === 'home' ? home(id) : place, out = OPEN_AIR.test(real); if (painted(long) || airy(real) && (now.cold || !dry(h + 4)) || out && !OPEN_AIR.test(l.place) && h > 18 || !hidden(real) && !free(real, t, t + long + 12e3, id)) continue
           const a = Math.floor(t), b = Math.floor(t + long); people[id] = insert(people[id], a, b, real, doing); if (!hidden(real)) take({ place: real, from: a, to: b }, id); recent[id] = b; put(a); put(b + 2500); done = true }
         if (done) break
@@ -229,34 +240,71 @@ function fillGaps(now, people, random, free, take, dry) {
   }
   return small
 }
-// Stays and the walks between them.
-const viewOf = s => s.kind === 'ladder' ? 'b' : s.kind === 'under' ? (s.q[1] > s.p[1] ? 'b' : 'f') : s.kind === 'door' ? (s.b.endsWith('.door') || s.b === 'hut' ? 'f' : 'b') : s.kind === 'window' ? (s.b.startsWith('out') ? 'f' : 'b') : Math.abs(s.q[0] - s.p[0]) > .3 * s.d ? Math.sign(s.q[0] - s.p[0]) : s.q[1] > s.p[1] ? 'f' : 'b'
+// Which way somebody walking a stretch is facing: 1, -1, toward us or away.
+const viewOf = s => s.kind === 'ladder' ? 'b' : s.kind === 'far' ? (s.b === 'hut' ? 'b' : 'f') : s.kind === 'under' ? (s.q[1] > s.p[1] ? 'b' : 'f') : s.kind === 'door' ? (s.b.endsWith('.door') || s.b === 'hut' ? 'f' : 'b') : s.kind === 'window' ? (s.b.startsWith('out') ? 'f' : 'b') : Math.abs(s.q[0] - s.p[0]) > .3 * s.d ? Math.sign(s.q[0] - s.p[0]) : s.q[1] > s.p[1] ? 'f' : 'b'
+// The same as bearings (see motion.js) that run on from one stretch to the next, always the short way round. `d`: how they stood before.
+function bearings(parts, d) {
+  const out = []; let was = d < 0 ? 3 : 0
+  parts.forEach((s, i) => { const v = viewOf(s), last = out[i - 1] ?? was, can = s.kind === 'ladder' ? [5] : v === 'f' ? [1, 2] : v === 'b' ? [4, 5] : [bearing(v)], q = can.map(c => between(last, c)).sort((a, b) => Math.abs(a) - Math.abs(b))[0]; out.push(last + q) })
+  return out
+}
+// A walk is made of goes: set off gently, stroll, ease to a stop; sometimes there is a stop on the way, to look at something, and then on.
+function along(leg, e) { // seconds since they set off -> how far they are in walking time, and how much they are walking
+  const g = leg.goes; let i = 0; while (i < g.length - 1 && e >= g[i].end + g[i].wait) i++
+  const { a, b, start, end, wait } = g[i], T = end - start, q = e - start
+  if (q >= T) return { u: b, pace: 0, stop: wait ? { t: q - T, long: wait, ...g[i].look } : null }
+  if (T < 2 * EASE) { const k = clamp(q / T); return { u: a + (b - a) * k * k * (3 - 2 * k), pace: Math.min(1, 4 * k * (1 - k)) * Math.min(1, (b - a) / EASE + .3) } }
+  const k = q < EASE ? q * q / (2 * EASE) : q > T - EASE ? T - EASE - (T - q) ** 2 / (2 * EASE) : q - EASE / 2, l = Math.min(1, k / 1.6, (b - a - k) / 1.6)
+  return { u: a + k + .09 * Math.sin(k * leg.sway) * l * l, pace: clamp(Math.min(q / EASE, (T - q) / EASE)) }
+}
+const clockOf = (leg, u) => { const g = leg.goes.find(g => u <= g.b) || leg.goes.at(-1), T = g.end - g.start; return u <= g.a ? g.start : u >= g.b ? g.end : T < 2 * EASE ? g.start + T * (u - g.a) / (g.b - g.a) : g.start + Math.min(T, u - g.a + EASE / 2) } // and back again
+const KEEP = new Set(['satchel', 'purse', 'mail', 'brief', 'horn', 'pail', 'tools']) // out of doors these stay on the shoulder, or in the hand
+const GLANCES = [{ tilt: -17, face: 0 }, { tilt: -12, face: .9 }, { tilt: 6, face: 1.1 }, { tilt: -6, face: -.4, arm: [66, 156] }, { tilt: 14, face: .5 }]
 function walks(id, list, random, now, doors) {
-  const pace = PACE(id), flat = PEOPLE[id].flat, out = []; let t = 0, was = null
+  const pace = PACE(id), who = PEOPLE[id], flat = who.flat, out = []; let t = 0, was = null
   const real = p => p === 'away' && (FRONT.has(id) || now.cold && random(id, 'which way') < .3) ? 'street' : p
   // Things that would be over before they got there are not begun; the same thing twice is one thing.
   const plan = []; for (const b of list) { const place = real(b.place), prev = plan.at(-1); if (prev && prev.place === place && prev.doing === b.doing) prev.to = b.to; else plan.push({ ...b, place }) }
   for (let i = 0; i < plan.length; i++) {
     const b = plan[i], last = i === plan.length - 1
     if (was && was.place !== b.place) {
-      const way = route(was.place, b.place, flat), away = /^(street|away)$/, load = b.load ?? was.after ?? (away.test(b.place) || away.test(was.place) ? LOAD[id]?.[away.test(b.place) ? 0 : 1] : undefined), act = b.doing ?? SPOTS[b.place]?.act, from = t, times = [0], dash = b.dash && now.spells.some(s => t > s.from - 1000 && t < s.to) || b.rain ? 1 : 0
-      for (const s of way.parts) times.push(times.at(-1) + (s.kind === 'door' ? 1.5 : s.kind === 'window' ? 2.6 : s.d / (pace * s.pace * (dash && !s.kind && s.layer ? 2.1 : 1))))
-      const total = times.at(-1) + .6, end = from + Math.ceil(total * 1000)
-      if (!last && end > b.to - 25e3 && !b.joint && !b.sure) continue // too late to bother
-      const wasAct = was.doing ?? SPOTS[was.place]?.act, carrying = b.carry ?? (act && PORTABLE[act] && hidden(was.place) && !NOT_FROM_BACK.has(act) ? act : wasAct && PORTABLE[wasAct] && hidden(b.place) && !NOT_FROM_BACK.has(wasAct) && !away.test(b.place) ? wasAct : undefined)
-      const views = way.parts.map(viewOf); way.parts.forEach((s, k) => { const x = from + times[k] * 1000 + 300, y = from + times[k + 1] * 1000 + 300; if (s.kind === 'door') (doors[s.a.startsWith('h') && !ROOMS[s.a.slice(0, 2)] || s.b === 'hut' ? 'hut' : s.a.slice(0, 2)] ||= []).push({ from: x, to: y, in: views[k] === 'f' }); if (s.kind === 'ladder' && (s.a === 'drop' || s.b === 'drop')) (doors.drop ||= []).push({ from: x, to: y }); if (s.kind === 'steps') (doors.back ||= []).push({ from: x, to: y }) })
-      { const on = way.parts.map((s, k) => s.room?.[0] === 's' ? k : -1).filter(k => k >= 0); if (on.length) (doors.stairs ||= []).push({ from: from + times[on[0]] * 1000, to: from + times[on.at(-1) + 1] * 1000 }) }
-      const leg = { kind: 'walk', from, to: end, way, times, total, views, id, ...(dash && { dash }), ...(load && { load }), ...(carrying && { carrying }) }; out.push(leg); t = end
-      if (out.length > 1) { const s = out.at(-2); s.outView = views[0]; s.carryOut = carrying && carrying === wasAct }
-      b.inView = views.at(-1); b.carryIn = carrying && carrying === act
-    } else if (was) { out.at(-1).same = true; b.sameIn = true }
-    const seat = SPOTS[b.place]?.seat != null, least = hidden(b.place) ? 1000 : ((TURN + ACT + HOLD + (seat ? SIT : 0)) * 2 + 3) * 1000
+      const act = b.doing ?? SPOTS[b.place]?.act, wasAct = was.doing ?? SPOTS[was.place]?.act, away = /^(street|away)$/, tool = BRINGS.has(act) ? act : BRINGS.has(wasAct) ? wasAct : undefined
+      const way = route(was.place, b.place, flat), load = tool ? undefined : b.load ?? was.after ?? was.kept ?? (away.test(b.place) || away.test(was.place) ? LOAD[id]?.[away.test(b.place) ? 0 : 1] : undefined), from = t, times = [0], dash = b.dash && now.spells.some(s => t > s.from - 1000 && t < s.to) || b.rain ? 1 : 0, heavy = /drawers|carton|crate|boxes|rug/.test(load) ? .85 : 1
+      for (const s of way.parts) times.push(times.at(-1) + (s.kind === 'door' ? 2 : s.kind === 'window' ? 4.2 : s.layer ? s.d / (pace * heavy * (s.kind === 'toward' || s.kind === 'under' ? .6 : s.pace) * (dash && !s.kind ? 2.2 : 1)) : s.d / (HALLS * s.pace)))
+      // now and then somebody crossing the yard, or on the stairs, stops for no great reason
+      const U = times.at(-1), goes = []; { const run = way.parts.map((s, k) => !s.kind && s.layer === 'yard' ? k : -1).filter(k => k >= 0), a = times[run[0]], z = times[run.at(-1) + 1], land = way.parts.findIndex(s => /^s\d\.[mn]$/.test(s.a) && /^s\d\.[mn]$/.test(s.b)); let at = 0, u = 0
+        const seen = q => { const u = f => a + (z - a) * f, behind = v => { const k = Math.max(0, times.findIndex(t => t > v) - 1), s = way.parts[k], x = (s.p[0] + (s.q[0] - s.p[0]) * (v - times[k]) / (times[k + 1] - times[k])) * M; return x > 1425 || Math.abs(x - 1026) < 46 }; return u([0, .1, -.1, .2, -.2].map(o => q + o).find(f => f > .1 && f < .92 && !behind(u(f))) ?? q) } // not behind the flowerpot, or the tree
+        const stops = []; if (!dash && run.length && z - a > 8 && random(id, 'stops', b.from) < .72) { stops.push(seen(.22 + .3 * random(id, 'where', b.from))); if (z - a > 17 && random(id, 'again', b.from) < .3) stops.push(seen(.68 + .16 * random(id, 'where', b.from))) } else if (!dash && land >= 0 && random(id, 'landing', b.from) < (OLD.has(id) ? .7 : .25)) stops.push((times[land] + times[land + 1]) / 2)
+        for (const [n, x] of [...stops, U].entries()) { const end = at + x - u + EASE, wait = n < stops.length ? 3 + 5 * random(id, 'looks about', b.from, n) : 0; goes.push({ a: u, b: x, start: at, end, wait, ...(wait && { look: GLANCES[Math.floor(random(id, 'at what', b.from, n) * GLANCES.length)] }) }); at = end + wait; u = x } }
+      const total = goes.at(-1).end, end = from + Math.ceil(total * 1000)
+      if (!last && end > b.to - 32e3 && !b.joint && !b.sure) continue // too late to bother
+      const carrying = b.carry ?? tool ?? (load ? undefined : act && PORTABLE[act] && hidden(was.place) && !NOT_FROM_BACK.has(act) ? act : wasAct && PORTABLE[wasAct] && hidden(b.place) && !NOT_FROM_BACK.has(wasAct) && !away.test(b.place) ? wasAct : undefined)
+      const inside = way.parts.map((s, k) => s.layer ? -1 : k).filter(k => k >= 0), brought = tool => inside.length ? { ...(wasAct !== tool && SPOTS[was.place]?.room && { fetch: times[inside[0] + 1] }), ...(act !== tool && SPOTS[b.place]?.room && { leave: times[inside.at(-1)] }) } : {} // the broom lives in the back passage
+      const views = way.parts.map(viewOf), psis = bearings(way.parts, SPOTS[was.place]?.d ?? viewOf(way.parts.find(s => s.layer) ?? way.parts[0])), leg = { kind: 'walk', from, to: end, way, times, goes, psis, total, views, id, sway: 1.9 + who.seed % 7 * .13, ...(dash && { dash }), ...(load && { load }), ...(carrying && { carrying }), ...(tool && brought(tool)) }, clock_ = u => from + clockOf(leg, u) * 1000
+      way.parts.forEach((s, k) => { const x = clock_(times[k]), y = clock_(times[k + 1]); if (s.kind === 'door') (doors[s.a.startsWith('h') && !ROOMS[s.a.slice(0, 2)] || s.b === 'hut' ? 'hut' : s.a.slice(0, 2)] ||= []).push({ from: x, to: y, in: views[k] === 'f' }); if (s.kind === 'ladder' && (s.a === 'drop' || s.b === 'drop')) (doors.drop ||= []).push({ from: x, to: y }); if (s.kind === 'steps') (doors.back ||= []).push({ from: x, to: y }) })
+      { const on = way.parts.map((s, k) => s.room?.[0] === 's' ? k : -1).filter(k => k >= 0); if (on.length) (doors.stairs ||= []).push({ from: clock_(times[on[0]]), to: clock_(times[on.at(-1) + 1]) }) }
+      const s = out.at(-1); if (s) { s.outView = psis[0]; s.carryOut = carrying && carrying === wasAct; if (load && !hidden(was.place) && !s.kept) s.loadOut = load }
+      out.push(leg); t = end; b.inView = psis.at(-1); b.carryIn = carrying && carrying === act
+      if (load && !hidden(b.place)) { if (KEEP.has(load) && (SPOTS[b.place].layer !== 'room' || b.after === load)) b.kept = load; else b.loadIn = load }
+    } else if (was) { out.at(-1).same = true; b.sameIn = true; b.kept = was.kept }
+    const seat = SPOTS[b.place]?.seat != null, least = hidden(b.place) ? 1000 : ((TURN * .7 + ACT + HOLD + (seat ? SIT : 0)) * 2 + 3) * 1000
     const leg = { ...b, kind: 'stay', from: i ? t : -HOUR, to: last ? Infinity : Math.max(t + least, b.to) }; if (!last && !hidden(b.place)) leg.to = Math.max(leg.to, t + least); out.push(leg); t = leg.to; was = b
-    was = { place: b.place, doing: b.doing, after: b.after }
+    was = { place: b.place, doing: b.doing, after: b.after, kept: b.kept }
   }
   return out
 }
-const NOT_FROM_BACK = new Set(['sew', 'mend', 'cards', 'cardsE', 'supper', 'eat', 'write', 'proof', 'homeworkT', 'tins', 'dry'])
+// Two people in one room must not change places, front and back, while one is standing before the other. Whoever walks from one spot to
+// another keeps the depth of the first until they are clear of everybody.
+function depths(legs) {
+  const rooms = {}; for (const [id, list] of legs) for (const s of list) if (s.kind === 'stay' && SPOTS[s.place]?.room) (rooms[SPOTS[s.place].room] ||= []).push([s, id]); for (const r in rooms) rooms[r].sort((a, b) => a[0].from - b[0].from)
+  for (const [id, list] of legs) for (let i = 1; i < list.length - 1; i++) {
+    const w = list[i]; if (w.kind !== 'walk') continue; const a = SPOTS[list[i - 1].place], b = SPOTS[list[i + 1].place], z0 = a?.room ? a.z : undefined, z1 = b?.room ? b.z : undefined; w.deep = [z0 ?? z1 ?? 1.5, z1 ?? z0 ?? 1.5, 0]
+    if (!a?.room || a.room !== b?.room || z0 === z1) { if (a?.room && b?.room && a.room !== b.room) w.deep[2] = (w.from + w.to) / 2; else w.deep[1] = w.deep[0]; continue }
+    const others = rooms[a.room].filter(([s, q]) => q !== id && s.from < w.to && s.to > w.from).map(([s]) => SPOTS[s.place].u); let best = -1; const u0 = a.stand, u1 = b.stand
+    for (let k = 0; k <= 16; k++) { const q = k / 16, u = u0 + (u1 - u0) * q, clear = Math.min(60, ...others.map(o => Math.abs(o - u))) - Math.abs(q - .5); if (clear > best) { best = clear; w.deep[2] = w.from + (w.to - w.from) * q } }
+  }
+}
+const NOT_FROM_BACK = new Set(['sew', 'mend', 'cards', 'cardsE', 'cardsF', 'cards2', 'supper', 'eat', 'write', 'proof', 'homeworkT', 'tins', 'dry', 'phone', 'call', 'feed', 'cook', 'mix', 'paint', 'iron', 'humiron', 'squeegee', 'comb', 'scrub', 'hang', 'load', 'melon', 'hoop', 'measure', 'trumpet', 'trumpetUp', 'plane', 'smoke', 'post'])
 
 const clamp = v => Math.min(1, Math.max(0, v))
 // Where someone is in their day. For a stay: how far they have turned, sat down, picked up what they need. For a walk: which
@@ -267,23 +315,28 @@ export function whereNow(legs, ms) {
   if (leg.kind === 'stay') {
     const spot = SPOTS[leg.place], s = (ms - leg.from) / 1000, r = (leg.to - ms) / 1000, act = leg.doing ?? spot?.act, port = !!PORTABLE[act], base = { stay: leg, place: leg.place, doing: act, since: ms - leg.from, left: leg.to - ms }
     if (!spot) return base
-    const seat = spot.seat != null, a0 = leg.sameIn || lo === 0 ? -9 : TURN * .7, a1 = a0 < 0 ? 0 : a0 + (seat ? SIT : .1), b0 = leg.same || leg.to === Infinity ? -9 : TURN * .7, b1 = b0 < 0 ? 0 : b0 + (seat ? SIT * .95 : .1), reachIn = port && !leg.carryIn && lo > 0, reachOut = port && !leg.carryOut && leg.to !== Infinity, early = s < r
-    const turn = Math.min(a0 < 0 ? 1 : clamp(s / TURN), b0 < 0 ? 1 : clamp(r / TURN)), sit = Math.min(a0 < 0 ? 1 : clamp((s - a0) / SIT), b0 < 0 ? 1 : clamp((r - b0) / (SIT * .95))), slow = act === 'sleep' ? 3 : 1
-    const into = lo === 0 ? 1 : clamp((s - a1) / ((reachIn ? HOLD : ACT) * slow)), outof = leg.to === Infinity ? 1 : clamp((r - b1) / ((reachOut ? HOLD : ACT) * slow))
-    return { ...base, turn, sit, hold: Math.min(into, outof), act: Math.min(into, outof), reach: early ? reachIn : reachOut, view0: early ? leg.inView : leg.outView, still: turn === 1 && sit === 1 && into === 1 && outof === 1 }
+    const seat = spot.seat != null, first = leg.sameIn || lo === 0, final = leg.same || leg.to === Infinity, a0 = first && !leg.turnIn ? -9 : TURN * .7, a1 = a0 < 0 ? 0 : first ? a0 : a0 + (seat ? SIT : .1), b0 = final ? -9 : TURN * .7, b1 = b0 < 0 ? 0 : b0 + (seat ? SIT * 1.05 : .1), reachIn = port && !leg.carryIn && lo > 0, reachOut = port && !leg.carryOut && leg.to !== Infinity, early = s < r
+    const turn = Math.min(a0 < 0 ? 1 : clamp(s / TURN), b0 < 0 ? 1 : clamp(r / TURN)), sit = Math.min(first ? 1 : clamp((s - a0) / SIT), b0 < 0 ? 1 : clamp((r - b0) / (SIT * 1.05))), slow = act === 'sleep' ? 3 : 1
+    // the same place with something else to do: the old thing ebbs away as the new one starts
+    const into = lo === 0 ? 1 : clamp((s - a1) / ((reachIn || leg.loadIn ? HOLD : ACT) * slow)), outof = leg.to === Infinity ? 1 : clamp((r - b1) / ((reachOut || leg.loadOut ? HOLD : ACT) * slow)), load = leg.kept ?? (early ? leg.loadIn : leg.loadOut)
+    return { ...base, come: Math.min(first ? 1 : clamp(s / 1.7), final ? 1 : clamp(r / 1.7)), turn, sit, hold: Math.min(into, outof), act: Math.min(into, outof), reach: early ? reachIn : reachOut, carried: early ? leg.carryIn : leg.carryOut, view0: early ? leg.inView : leg.outView, ...(load && { load, keep: leg.kept }), still: turn === 1 && sit === 1 && into === 1 && outof === 1 }
   }
-  const e = (ms - leg.from) / 1000, T = leg.total, R = .6, k = e < R ? e * e / (2 * R) : e > T - R ? T - R - (T - e) ** 2 / (2 * R) : e - R / 2, u = Math.max(0, k * leg.times.at(-1) / (T - R))
-  let i = 0; while (i < leg.way.parts.length - 1 && leg.times[i + 1] <= u) i++
-  const s = leg.way.parts[i], f = clamp((u - leg.times[i]) / (leg.times[i + 1] - leg.times[i] || 1)), W = .25; let was = leg.views[i], view = was, turn = 1
-  const before = u - leg.times[i], after = leg.times[i + 1] - u
-  if (before < W && i && leg.views[i - 1] !== view) { was = leg.views[i - 1]; turn = .5 + before / W / 2 } else if (after < W && i < leg.way.parts.length - 1 && leg.views[i + 1] !== view) { view = leg.views[i + 1]; turn = .5 - after / W / 2 }
-  return { walking: true, leg, part: s, f, view, was, turn, pace: Math.min(1, e / R, (T - e) / R), walked: s.start + f * s.d, toward: leg.way.parts.at(-1).b, since: ms - leg.from, left: leg.to - ms }
+  const { u, pace, stop } = along(leg, (ms - leg.from) / 1000), P = leg.way.parts, n = P.length, T = leg.times
+  let i = 0; while (i < n - 1 && T[i + 1] <= u) i++
+  // round the corners rather than on a rail: the way ahead and the way behind are averaged, where both are open ground
+  const s = P[i], f = clamp((u - T[i]) / (T[i + 1] - T[i] || 1)), plain = k => k >= 0 && k < n && !P[k].kind && P[k].layer === s.layer; let x = s.p[0] + (s.q[0] - s.p[0]) * f, y = s.p[1] + (s.q[1] - s.p[1]) * f
+  if (s.layer && plain(i)) { let a = i, b = i; while (plain(a - 1)) a--; while (plain(b + 1)) b++
+    const at = v => { let k = i; while (k > a && T[k] > v) k--; while (k < b && T[k + 1] < v) k++; const g = clamp((v - T[k]) / (T[k + 1] - T[k] || 1)); return [P[k].p[0] + (P[k].q[0] - P[k].p[0]) * g, P[k].p[1] + (P[k].q[1] - P[k].p[1]) * g] }, w = Math.min(.8, u - T[a], T[b + 1] - u)
+    if (a < b && w > 0) { const q = at(u - w), r = at(u + w), q2 = at(u - w / 2), r2 = at(u + w / 2); x = (x * 2 + q[0] + r[0] + (q2[0] + r2[0]) * 2) / 8; y = (y * 2 + q[1] + r[1] + (q2[1] + r2[1]) * 2) / 8 }
+    if (s.layer === 'yard') y += .035 * Math.sin(u * .55 + leg.sway * 9) * clamp(Math.min(u - T[a], T[b + 1] - u) / 3) } // and never a ruler line across the yard
+  let psi = leg.psis[0]; for (let k = 1; k < n; k++) { const j = leg.psis[k] - leg.psis[k - 1]; if (!j) continue; const w = BEND * Math.min(1.6, .6 + .35 * Math.abs(j)), a = Math.max(0, T[k] - w), b = Math.min(T[n], T[k] + w), q = clamp((u - a) / (b - a || 1)); psi += j * q * q * (3 - 2 * q) }
+  return { walking: true, leg, carrying: u < (leg.fetch ?? -1) || u > (leg.leave ?? Infinity) ? undefined : leg.carrying, part: s, f, x, y, view: leg.views[i], psi, pace, ...(stop && { stop: { k: clamp(Math.min(stop.t / .9, (stop.long - stop.t) / .9)), tilt: stop.tilt, face: stop.face, arm: stop.arm } }), deep: leg.deep && (ms < leg.deep[2] ? leg.deep[0] : leg.deep[1]), walked: s.start + f * s.d, u, toward: P.at(-1).b, since: ms - leg.from, left: leg.to - ms }
 }
 export const lately = (events, ms, before, after) => !!events?.some(e => ms > e.from - before && ms < e.to + after)
 // How far a door stands open: it swings ahead of whoever is coming, and shuts behind them.
 const ramp = (ms, from, to) => clamp((ms - from) / (to - from))
 export function openness(events, ms, kind) {
   let k = 0; if (!events) return 0; let lo = 0, hi = events.length; while (lo < hi) { const m = lo + hi >> 1; if (events[m].from < ms - 9000) lo = m + 1; else hi = m }
-  for (let i = lo; i < events.length && events[i].from < ms + 4000; i++) { const e = events[i]; k = Math.max(k, kind === 'back' ? ramp(ms, e.from - 1500, e.from - 800) * (1 - ramp(ms, e.to + 900, e.to + 1700)) : e.in ? ramp(ms, e.from, e.from + 480) * (1 - ramp(ms, e.to + 350, e.to + 950)) : ramp(ms, e.from - 380, e.from + 100) * (1 - ramp(ms, e.to - 560, e.to - 60))) }
+  for (let i = lo; i < events.length && events[i].from < ms + 4000; i++) { const e = events[i]; k = Math.max(k, kind === 'back' ? ramp(ms, e.from - 1900, e.from - 800) * (1 - ramp(ms, e.to + 900, e.to + 2100)) : e.in ? ramp(ms, e.from, e.from + 900) * (1 - ramp(ms, e.to + 350, e.to + 1350)) : ramp(ms, e.from - 800, e.from + 100) * (1 - ramp(ms, e.to - 900, e.to - 60))) }
   return k
 }

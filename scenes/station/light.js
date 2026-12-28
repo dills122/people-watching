@@ -41,7 +41,8 @@ export function light(frame, latitude) {
     tint: blend([1, 1, 1], blend(warmth, c('#fbe3b4'), 0).map((v, i) => clamp(v / c('#fbe3b4')[i], 0.3, [1.02, 1.03, 1.05][i])), 0.55 * strength).map((v, i) => v * lerp([0.6, 0.72, 0.86][i], 1, smooth(-6, 9, el)) * lerp(1, [0.9, 0.95, 0.98][i], veil * (1 - snow)) * lerp(1, [0.93, 1, 1.07][i], Math.max(snow, air.lying * 0.5) * daylight) * lerp(1, [1.16, 1.05, 0.84][i], air.heat * strength * (1 - 0.7 * through))),
     skies: { l: sky(TOWARD, AWAY, f.l), r: sky(TOWARD, AWAY, f.r), e: sky(FANLIGHT, FANLIGHT, 1) }, heat: air.heat * strength,
     // from which side bodies catch the light, in the picture (y down)
-    rim: (() => { const k = smooth(24, 55, el), x = side * lerp(1, 0.55, k), y = -lerp(0, 0.85, k), n = Math.hypot(x, y); return [x / n, y / n] })(),
+    // about noon it comes round over their heads, in half an hour or so
+    rim: (() => { const k = smooth(24, 55, el), over = smooth(-0.12, 0.12, S[0]) * 2 - 1, x = over * lerp(1, 0.55, k), y = -lerp(0, 0.85, k) - 0.6 * (1 - over * over), n = Math.hypot(x, y); return [x / n, y / n] })(),
     beam: through * lerp(side > 0 ? 0.08 : 0.42, 1.03, smooth(side > 0 ? 6 : 3, 20, el)) * lerp(1, 0.75, smooth(28, 48, el)) * (1 + 1.5 * mist), air, hall, lampsUp,
     city: Math.max(smooth(4, -6, el), rain * 0.3, storm * 0.36) * (1 - 0.85 * fog) * (1 - 0.4 * snow), haze: blend(c('#1d3a40'), c('#d9d3b6'), daylight).map((v, i) => v * lerp(1, [1.05, 0.98, 0.86][i], strength * smooth(18, 4, el)))
   }

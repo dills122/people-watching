@@ -35,23 +35,34 @@ vec3 tint(vec3 c, float amt, float brk, float f, vec4 r, vec2 at){ vec3 q=toLab(
 export const LIGHT = `
 uniform sampler2DShadow uNear, uFar, uLive, uSpill;
 bool inside(vec3 P){ return P.z>12.55 && P.y<3.5 && (P.x+3.6)*-.88276-(P.z-12.5)*.46987<-.05 && (P.x-1.)*.88276-(P.z-12.5)*.46987<-.05; }
-#ifdef QUICK
+#ifdef SOFT
+// Eight looks round a small circle: a stroke that a shadow passes over darkens over several frames, not all at once.
+float tap4(sampler2DShadow m, vec3 q, float r){ r*=SOFT; return (texture(m,q+vec3(r,r*.2,0.))+texture(m,q+vec3(-r*.2,r,0.))+texture(m,q+vec3(-r,-r*.2,0.))+texture(m,q+vec3(r*.2,-r,0.))+texture(m,q+vec3(r*.55,r*.35,0.))+texture(m,q+vec3(-r*.35,r*.55,0.))+texture(m,q+vec3(-r*.55,-r*.35,0.))+texture(m,q+vec3(r*.35,-r*.55,0.)))*.125; }
+float tapf(sampler2DShadow m, vec3 q, float r){ r*=1.7; return (texture(m,q+vec3(-r,-r*.4,0.))+texture(m,q+vec3(r*.4,-r,0.))+texture(m,q+vec3(r,r*.4,0.))+texture(m,q+vec3(-r*.4,r,0.)))*.25; }
+#define LIFT .055
+#define BIAS 1.4
+#elif defined(QUICK)
 float tap4(sampler2DShadow m, vec3 q, float r){ return texture(m,q); }
 #else
 float tap4(sampler2DShadow m, vec3 q, float r){ return (texture(m,q+vec3(-r,-r*.4,0.))+texture(m,q+vec3(r*.4,-r,0.))+texture(m,q+vec3(r,r*.4,0.))+texture(m,q+vec3(-r*.4,r,0.)))*.25; }
 #endif
+#ifndef LIFT
+#define tapf tap4
+#define LIFT .03
+#define BIAS .7
+#endif
 vec3 nearUV(vec3 P){ vec4 p=vec4(P,1.); return vec3(dot(F[10],p),dot(F[11],p),dot(F[12],p))*.5+.5; }
 float still(vec3 P, vec3 N){ // sunlight that the place itself lets through
   vec3 q=nearUV(P+N*.02); if(all(lessThan(abs(q.xy-.5),vec2(.495)))) return tap4(uNear, vec3(q.xy,q.z-F[3].w), .0005);
-  vec4 p=vec4(P+N*.05,1.); q=vec3(dot(F[13],p),dot(F[14],p),dot(F[15],p))*.5+.5; if(any(greaterThan(abs(q.xy-.5),vec2(.495)))) return 1.; return tap4(uFar, vec3(q.xy,q.z-.0014), .0007); }
-float moving(vec3 P, vec3 N, float r){ vec3 q=nearUV(P+N*.03); if(any(greaterThan(abs(q.xy-.5),vec2(.495)))) return 1.; return tap4(uLive, vec3(q.xy,q.z-F[3].w*.7), r); }
+  vec4 p=vec4(P+N*.05,1.); q=vec3(dot(F[13],p),dot(F[14],p),dot(F[15],p))*.5+.5; if(any(greaterThan(abs(q.xy-.5),vec2(.495)))) return 1.; return tapf(uFar, vec3(q.xy,q.z-.0014), .0007); }
+float moving(vec3 P, vec3 N, float r){ vec3 q=nearUV(P+N*LIFT); if(any(greaterThan(abs(q.xy-.5),vec2(.495)))) return 1.; return tap4(uLive, vec3(q.xy,q.z-F[3].w*BIAS), r); }
 vec3 sky2(vec3 N){ float k=.5+.5*N.y, u=.5+.5*N.x; return mix(F[5].rgb,F[4].rgb,k)+F[6].rgb*u; }
 vec3 ambient(vec3 P, vec3 N){ return inside(P) ? F[7].rgb : sky2(N); }
 // Lamps: F[20+3i] place and reach, colour and softness, aim (xyz, 0 for all round) and wrap.
 vec3 lamps(vec3 P, vec3 N){ vec3 s=vec3(0.); int n=int(F[19].x); for(int i=0;i<n;i++){ vec4 a=F[20+3*i], b=F[21+3*i], c=F[22+3*i]; vec3 l=a.xyz-P; float d2=dot(l,l); if(d2>a.w*a.w) continue; l*=inversesqrt(d2+1e-6); float k=b.w/(d2+b.w)*(1.-d2/(a.w*a.w)), nl=(dot(N,l)+c.w)/(1.+c.w); if(nl<=0.) continue; if(dot(c.xyz,c.xyz)>.1) k*=smoothstep(-.1,.75,-dot(l,c.xyz)); s+=b.rgb*nl*k; } return s; }
 // The light that falls out of the cafe through its windows, with the shadows of whoever sits in it.
 vec3 spill(vec3 P, vec3 N){ if(F[19].y<=0.) return vec3(0.); vec4 a=F[57], p=vec4(P+N*.03,1.); vec3 l=a.xyz-P; float d2=dot(l,l), d=sqrt(d2), nl=(dot(N,l)/d+.25)/1.25; if(nl<=0.) return vec3(0.); float w=-(P.z-a.z); if(w<.3) return vec3(0.);
-  vec3 q=vec3(dot(F[16],p),dot(F[17],p),0.)/w*.5+.5; if(any(greaterThan(abs(q.xy-.5),vec2(.498)))) return vec3(0.); float z=(30.3*w-18.)/(29.7*w)*.5+.5; return F[58].rgb*F[19].y*nl*tap4(uSpill, vec3(q.xy, z-.0009), .0012)*F[58].w/(d2+F[58].w)*max(0.,1.-d2/900.); }
+  vec3 q=vec3(dot(F[16],p),dot(F[17],p),0.)/w*.5+.5; if(any(greaterThan(abs(q.xy-.5),vec2(.498)))) return vec3(0.); float z=(30.3*w-18.)/(29.7*w)*.5+.5; return F[58].rgb*F[19].y*nl*tapf(uSpill, vec3(q.xy, z-.0009), .0012)*F[58].w/(d2+F[58].w)*max(0.,1.-d2/900.); }
 void fog(inout vec3 c, vec3 P){ float k=F[6].w*(1.-exp(-max(0.,P.z-F[7].w)*F[5].w)); c=mix(c, P.x<0. ? F[8].rgb : F[9].rgb, k); }
 `
 const OBJECT = multi => `
@@ -78,7 +89,7 @@ export const programs = {
   fs: () => HEAD() + `in vec3 vC; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; void main(){ o0=vec4(vC,1.); o1=vec4(.12,0.,0.,1.); }` },
   // --- the same bodies seen by the sun or by a lamp
   shade: { vs: m => HEAD(m) + MATHS + OBJECT(m) + MESHIN + `
-    uniform int uWhich; void main(){ vec3 P=go(skin(aB,aW,DRAW),POS); vec4 p=vec4(P,1.); if(uWhich==0) gl_Position=vec4(dot(F[10],p),dot(F[11],p),dot(F[12],p),1.); else { float w=-(P.z-F[57].z); gl_Position=vec4(dot(F[16],p),dot(F[17],p),(30.3*w-18.)/29.7,w); } }`,
+    uniform int uWhich; void main(){ vec3 P=go(skin(aB,aW,DRAW),POS); vec4 p=vec4(P,1.); if(uWhich==0) gl_Position=vec4(dot(F[10],p),dot(F[11],p),dot(F[12],p),1.); else { p.y-=2.3*smoothstep(13.7,14.35,P.z); float w=-(P.z-F[57].z); gl_Position=vec4(dot(F[16],p),dot(F[17],p),(30.3*w-18.)/29.7,w); } }`,
   fs: () => HEAD() + 'void main(){}' },
   // --- a drawn line round each form: its back faces, pushed out a little, uneven like a brush line
   line: { vs: m => HEAD(m) + MATHS + OBJECT(m) + MESHIN + `
@@ -93,7 +104,7 @@ export const programs = {
     uniform sampler2D uObj; flat out ivec2 vB;
     void main(){ int b=gl_InstanceID/3, part=gl_InstanceID%3, k=gl_VertexID; vec4 q=texelFetch(uObj,ivec2(90,b),0); int s=int(q.y), n=int(q.z), e=s+n, r0=s>>9, r1=(e-1)>>9; ivec4 r=part==0 ? ivec4(s&511,r0,r0==r1 ? ((e-1)&511)+1 : 512,r0+1) : part==1 ? ivec4(0,r0+1,512,r1) : ivec4(0,r1,((e-1)&511)+1,r1+1);
       vB=ivec2(b,s); gl_Position=n<1||(part==1&&r1<=r0+1)||(part==2&&r1==r0) ? vec4(2.,2.,2.,1.) : vec4(vec2((k&1)==0 ? r.x : r.z,(k>>1)==0 ? r.y : r.w)/vec2(256.,160.)-1.,0.,1.); }`,
-  fs: () => HEAD() + '#define QUICK\n' + MATHS + LIGHT + OBJECT(false).replace('uniform int uDraw;\n#define DRAW uDraw', '#define DRAW vB.x').replace('uniform sampler2D uObj;', 'uniform sampler2D uObj; flat in ivec2 vB;') + `
+  fs: () => HEAD() + '#define SOFT 2.6\n' + MATHS + LIGHT + OBJECT(false).replace('uniform int uDraw;\n#define DRAW uDraw', '#define DRAW vB.x').replace('uniform sampler2D uObj;', 'uniform sampler2D uObj; flat in ivec2 vB;') + `
     uniform usampler2D uStr; layout(location=0) out vec4 vP; layout(location=1) out vec4 vS; layout(location=2) out vec4 vC;
     ivec3 s16(uvec2 q){ return ivec3(int(q.x<<16)>>16, int(q.x)>>16, int(q.y<<16)>>16); }
     vec3 s8(uint q){ return vec3(int(q<<24)>>24, int(q<<16)>>24, int(q<<8)>>24)/127.; }

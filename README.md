@@ -64,7 +64,7 @@ npm run preview -- cafe
 | `tools/build.mjs` | Builds everything into `_site`, which is what GitHub Pages serves |
 | `BRIEF.md` | What the painters were told |
 
-`npm run check` runs every test, the way GitHub does before the site is updated. Repainting the layers (`npm run bake -- cafe`) needs a Mac with Chrome.
+`npm run check` runs every test, the way GitHub does before the site is updated. `npm run pace -- cafe` says how fast people walk and how often they stop, and `npm run pops -- cafe 17:00` finds anything that jumps between two frames. Repainting the layers (`npm run bake -- cafe`) needs a Mac with Chrome.
 
 ## Credits
 

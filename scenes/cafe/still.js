@@ -5,7 +5,7 @@ import { placePrograms } from './glsl-place.js'
 import { fetchParts, UNIT } from './render.js'
 import { N1, N2, noise2, rng, max, min, ceil, floor } from './maths.js'
 export const STEP = 8000, SLICES = 48
-const U = { uNz: 14, uSt: 15, uStudy: 7, uG: 8, uOwn: 9, uGlow: 10, uAo: 11, uMirror: 12, uWhat: 13, uLit: 1, uK0: 8, uK1: 9, uAnchor: 10, uRidge: 11, uR1: 12, uR2: 13, uGhost: 14, uTouch: 15, uShut: 0, uLeaf: 8 }
+const U = { uNz: 14, uSt: 15, uStudy: 7, uG: 8, uOwn: 9, uGlow: 10, uAo: 11, uMirror: 12, uWhat: 13, uLit: 1, uK0: 8, uK1: 9, uAnchor: 10, uRidge: 11, uR1: 12, uR2: 13, uGhost: 14, uTouch: 15, uShut: 0, uVeil: 0, uLeaf: 8 }
 
 export async function stillLife(R, { asset, signal }) {
   const { G, gl } = R, check = G.programs(placePrograms, { ...UNIT, ...U, uBr: 2, uNear: 3, uFar: 4, uLive: 5, uSpill: 6 })
@@ -25,7 +25,7 @@ export async function stillLife(R, { asset, signal }) {
   const solid = (w, h) => { const c = G.texture(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, null), d = G.depthTex(w, h); return { c, t: G.target([c], d) } }, g0 = solid(2400, 1350), g1 = solid(1200, 675)
   const study = G.texture(2400, 1350, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null, { linear: true, mips: 7 }), r1 = G.texture(2400, 1350, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null, { linear: true }), r2 = G.texture(2400, 1350, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null, { linear: true }), mir = G.texture(1200, 675, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, null)
   const tStudy = G.target([study, r1, r2]), m1 = G.texture(1200, 675, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null), m2 = G.texture(1200, 675, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null), tMir = G.target([mir, m1, m2])
-  const lit = G.texture(256, 1, gl.R32F, gl.RED, gl.FLOAT, null), touch = G.texture(800, 450, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null, { linear: true }), tTouch = G.target([touch])
+  const lit = G.texture(256, 1, gl.R32F, gl.RED, gl.FLOAT, null), touch = G.texture(800, 450, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null, { linear: true }), tTouch = G.target([touch]), veil = G.texture(640, 360, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null, { linear: true }), tVeil = G.target([veil])
   // the leaves as a table, and a list of the ones still on the tree, which is made again only when more have fallen
   const LH = ceil(shape.leaves / 512), ld = new Float32Array(1024 * LH * 4); ld.set(new Float32Array(Lf)); const leafTex = G.texture(1024, LH, gl.RGBA32F, gl.RGBA, gl.FLOAT, ld)
   const vq = G.keep('VertexArray', gl.createVertexArray()); gl.bindVertexArray(vq); G.buffer(gl.ELEMENT_ARRAY_BUFFER, shape.leaves * 24, gl.DYNAMIC_DRAW); gl.bindVertexArray(null); let hanging = -1, shown = 0
@@ -74,7 +74,9 @@ export async function stillLife(R, { asset, signal }) {
     },
     // Soft dark under feet, chair legs and wheels: x, y, z, half width, half depth, turn, strength, 0
     touches(data, n) { G.into(tTouch); gl.clearBufferfv(gl.COLOR, 0, white); if (!n) return; gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.DST_COLOR, gl.ZERO); gl.useProgram(p.touch.p); gl.bindVertexArray(vt); gl.bindBuffer(gl.ARRAY_BUFFER, tb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data.subarray(0, n * 8)); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); gl.disable(gl.BLEND) },
-    back(k, mix, ghost, shut) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); gl.depthMask(true); gl.disable(gl.BLEND); G.bind(8, keys[held.indexOf(k)].c); G.bind(9, keys[held.indexOf(k + 1)].c); G.bind(10, anchor); G.bind(11, ridge); G.bind(12, r1); G.bind(13, r2); G.bind(14, ghost); G.bind(15, touch); G.bind(7, study); G.bind(0, shut); gl.useProgram(p.back.p); gl.uniform1f(p.back.u.uMix, mix); full(p.back); gl.depthFunc(gl.LEQUAL) },
+    // What the people keep the sun and the lamplight from; before back()
+    veil(shut) { G.into(tVeil); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); G.bind(0, shut); G.bind(5, R.live); G.bind(8, g0.c); full(p.veil) },
+    back(k, mix, ghost) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); gl.depthMask(true); gl.disable(gl.BLEND); G.bind(8, keys[held.indexOf(k)].c); G.bind(9, keys[held.indexOf(k + 1)].c); G.bind(10, anchor); G.bind(11, ridge); G.bind(12, r1); G.bind(13, r2); G.bind(14, ghost); G.bind(15, touch); G.bind(7, study); G.bind(0, veil); gl.useProgram(p.back.p); gl.uniform1f(p.back.u.uMix, mix); full(p.back); gl.depthFunc(gl.LEQUAL) },
     leaves(colours) { hang(R.F[280]); if (!shown) return; gl.useProgram(p.leaf.p); G.bind(8, leafTex); gl.uniform3fv(p.leaf.u.uHue, colours); gl.uniform2f(p.leaf.u.uPx, scale, 0); gl.drawElements(gl.TRIANGLES, shown, gl.UNSIGNED_INT, 0) }
   }
 }

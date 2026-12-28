@@ -37,8 +37,8 @@ export const brollies = (now, ms) => now.spells.reduce((k, s) => Math.max(k, Mat
 // How hard it is coming down. It begins with a few drops and goes off in a drizzle.
 export function falling(now, ms) { const s = spell(now, ms); return s ? { kind: s.kind, k: s.hard * smooth(0, s.kind === 'thunder' ? 50e3 : 150e3, ms - s.from) * smooth(0, 200e3, s.to - ms) } : null }
 // How grey it is: three looks at the sky a day, slow changes between them, and the cloud that comes with rain.
-export function cloudAt(frame) {
-  const now = frame.today, ms = frame.local.ms, h = ms / HOUR, s = now.sky, y = frame.yesterday?.sky[2] ?? 0, k = (a, b, from, to) => a + (b - a) * smooth(from, to, h)
+export function cloudAt(frame, ms = frame.local.ms) {
+  const now = frame.today, h = ms / HOUR, s = now.sky, y = frame.yesterday?.sky[2] ?? 0, k = (a, b, from, to) => a + (b - a) * smooth(from, to, h)
   let cloud = h < 6 ? k(y, s[0], 0, 5) : h < 12 ? k(s[0], s[1], 7, 11) : k(s[1], s[2], 12.5, 15), storm = 0
   for (const w of now.spells) { const quick = w.kind === 'thunder' || w.kind === 'shower', a = smooth(w.from - (quick ? 26 : 90) * MINUTE, w.from, ms) * (1 - smooth(w.to - (quick ? 6 : 20) * MINUTE, w.to + (quick ? 24 : 70) * MINUTE, ms)); cloud = Math.max(cloud, a * (w.kind === 'shower' ? .85 : 1)); if (w.kind === 'thunder') storm = Math.max(storm, a) }
   return { cloud, storm }

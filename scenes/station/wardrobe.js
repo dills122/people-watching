@@ -1,6 +1,7 @@
 // What people wear and the things they push, sit on and carry about. All of it follows from a die: same roll, same clothes.
 import { thing } from './figure.js'
-import { TAU, mix, rng, smooth } from './view.js'
+import { reaches } from './motion.js'
+import { TAU, clamp, mix, rng, smooth } from './view.js'
 
 export const HOT = '#dc4a28', SKIN = ['#e2b08a', '#d59b72', '#c98a60', '#8a5636', '#6b4028', '#e6b994', '#a86e47', '#d9a77f'], HAIR = ['#2a1a12', '#3a2416', '#5c3a20', '#141414', '#8a7a62', '#b9ad96', '#7a4524']
 const COATS = ['#143f48', '#1b4a54', '#33211a', '#5c3a20', '#2a3a40', '#2b5257', '#7a5a38', '#41372c', '#6a4a2c', '#a47a48', '#8a6a42'], WCOATS = ['#143f48', '#7a4f29', '#33211a', '#b98a55', '#2b6266', '#d8c39a', '#4a3a30', '#6f9a92', '#1b4a54', '#a9572f']
@@ -78,17 +79,18 @@ export function inSeason(id, look) {
   known.set(key, o); return o
 }
 // Out of the rain: dark shoulders that shine, an umbrella put down as they come in and up again as they leave. Snow lies on hats and coats.
-const wetted = new WeakMap(), soak = (look, how) => { let q = wetted.get(look); if (!q) wetted.set(look, q = {}); return q[how] ??= { ...look, [how]: true, c: how === 'wet' && look.c.coat ? { ...look.c, coat: mix(look.c.coat, '#0b242c', 0.3), hat: look.c.hat && mix(look.c.hat, '#0b242c', 0.25) } : look.c } }
+// They dry little by little: much is 1 as they come in, and 0 when nothing shows any more.
+const wetted = new WeakMap(), soak = (look, how, much = 1) => { if (much <= 0) return look; let q = wetted.get(look); if (!q) wetted.set(look, q = {}); return q[how + much] ??= { ...look, [how]: much, c: how === 'wet' && look.c.coat ? { ...look.c, coat: mix(look.c.coat, '#0b242c', 0.3 * much), hat: look.c.hat && mix(look.c.hat, '#0b242c', 0.25 * much) } : look.c } }
 const CANOPY = ['#1d2b30', '#1d2b30', '#143f48', '#33211a', '#1d2b30', '#7a3a26', '#2b6266', HOT, '#c9a874']
 export function inTheRain(p, sky, caught) {
   if (!sky?.falls.length || p.look.cart || p.look.dog || !p.look.c || p.look.flying) return
   const a = p.legs[0], b = p.legs.at(-1), outside = l => l.walk && l.line, r = rng(p.seed ^ 77003), own = p.legs.owner === p, near = i => i ? b.line.Z.at(-1) < 14 : a.line.Z[0] < 14
   const come = outside(a) && near(0) ? caught(sky, a.t0) : null, go = outside(b) && near(1) ? caught(sky, b.t1) : null, u = r(), v = r(), shade = CANOPY[Math.floor(r() * CANOPY.length)], late = r()
-  if (come?.rain > 0 && u < 0.86 || come?.snow > 0 && u < 0.8) { p.dry = p.look; p.look = soak(p.look, come.rain > 0 ? 'wet' : 'snowy'); p.dries = a.t0 + (come.rain > 0 ? 500 : 110) + late * 400 }
-  const down = come?.now && come.rain, up = go?.now && go.rain; if (!down && !up || p.look.kid || p.wide > 0.5 || p.gait || v > 0.72 || p.legs.some(l => l.cL !== undefined || l.cR !== undefined || l.down)) return
+  if (come?.rain > 0 && u < 0.86 || come?.snow > 0 && u < 0.8) { const how = come.rain > 0 ? 'wet' : 'snowy'; p.dry = p.look; p.look = soak(p.look, how); p.dries = a.t0 + (come.rain > 0 ? 500 : 110) + late * 400; const over = come.rain > 0 ? 300 : 90; p.drying = function (t) { return soak(this.dry, how, Math.round(clamp((this.dries - t) / over) * 16) / 16) } }
+  const by = l => own && Math.abs(l.side ?? 0) > 0.2 && Math.abs(l.side) < 1.5, down = come?.now && come.rain && !by(a), up = go?.now && go.rain && !by(b); if (!down && !up || !own && Math.abs(p.side ?? 0) < 1.5 && !(p.back > 0.8) || p.look.kid || p.wide > 0.5 || p.gait || v > 0.72 || p.legs.some(l => l.cL !== undefined || l.cR !== undefined || l.down)) return   // two who walk side by side share one
   const hand = p.cR == null || p.cR === 'rolled' ? 'cR' : p.cL == null ? 'cL' : null; if (!hand) return
-  const ahead = (l, z) => { const { X, Z } = l.line; let i = 0; while (i < Z.length - 1 && Z[i] < z) i++; return i * 0.3 / l.v }, behind = (l, z) => { const { Z } = l.line; let i = Z.length - 1; while (i > 0 && Z[i] < z) i--; return (Z.length - 1 - i) * 0.3 / l.v }
-  p[hand] = 'rolled'; for (const q of ['look', 'dry']) if (p[q]) p[q] = { ...p[q], c: { ...p[q].c, umb: shade } }; p.brolly = { hand, shut: down ? a.t0 + ahead(a, 13.9 + late * 1.6) : -1e9, open: up ? b.t1 - behind(b, 13.6 + late * 1.8) : 1e9 }   // down and shaken as soon as they are in, up again only at the door
+  const ahead = (l, z) => { const { Z } = l.line; let i = 0; while (i < Z.length - 1 && Z[i] < z) i++; return reaches(l, i * 0.3) }, behind = (l, z) => { const { Z } = l.line; let i = Z.length - 1; while (i > 0 && Z[i] < z) i--; return reaches(l, i * 0.3) }
+  p[hand] = 'brolly'; for (const q of ['look', 'dry']) if (p[q]) p[q] = { ...p[q], c: { ...p[q].c, umb: shade } }; p.brolly = { hand, shut: down ? ahead(a, 13.9 + late * 1.6) : -1e9, open: up ? behind(b, 13.6 + late * 1.8) : 1e9 }   // down and shaken as soon as they are in, up again only at the door
 }
 
 // ---- things ----
@@ -105,9 +107,9 @@ export const kitbag = thing(({ add }) => { add([[[0, 0.16, 0], 0.17], [[0.05, 0.
 export const bench = thing(({ crate }) => { crate(0, 0.35, 0, 5.2, 0.12, 0.6, 0, '#5c3a20'); crate(0.35, 0.4, 0, 5.2, 0.75, 0.12, 0, '#4a2f1b'); for (const z of [-2.2, 2.2]) crate(0, 0, z, 0.15, 0.35, 0.5, 0, '#33211a') })
 export const bucket = thing(({ add }) => { const ring = (r, y) => Array.from({ length: 9 }, (_, i) => [[Math.cos(i / 9 * TAU) * r, y, Math.sin(i / 9 * TAU) * r], 0.008]); add([...ring(0.13, 0.01), ...ring(0.17, 0.32)], '#8fa3a0'); add(ring(0.155, 0.33), '#2b5257', -0.1); for (const k of [-1, 1]) add([[[k * 0.16, 0.33, 0], 0.008], [[0, 0.5, 0.02], 0.008]], '#33211a', -0.02) })
 export const mailbags = thing(({ add, crate }) => { crate(0, 0.42, 0, 2.1, 0.1, 1.0, 0, '#5c3a20'); for (const w of [-0.65, 0.65]) for (const u of [-0.5, 0.5]) add(Array.from({ length: 10 }, (_, i) => [[u, 0.26 + Math.sin(i / 10 * TAU) * 0.24, w + Math.cos(i / 10 * TAU) * 0.24], 0.02]), '#141c20', 0.05); [[-0.6, -0.2, 0.72], [-0.1, 0.22, 0.72], [0.5, -0.15, 0.72], [-0.35, 0.1, 1.08], [0.3, 0.1, 1.05]].forEach(([w, u, y], i) => { add([[[u, y, w], 0.24], [[u + 0.12, y + 0.05, w + 0.18], 0.18]], ['#b98a55', '#a47a48', '#8a7a62'][i % 3]); add([[[u + 0.2, y + 0.18, w + 0.3], 0.07]], '#5c3a20', -0.03) }) })
-// a terrier in two halves of its trot
-export const terrier = [0, 1, 2].map(k => thing(({ add }) => {
-  const q = (w, y, u = 0) => [u, y, w], c = '#f0e2c2', a = (s, col = c, b = 0) => add(s, col, b), t = [0, 0.07, -0.07][k]
+// a terrier, from one end of its trot to the other
+export const terrier = Array.from({ length: 13 }, (_, k) => thing(({ add }) => {
+  const q = (w, y, u = 0) => [u, y, w], c = '#f0e2c2', a = (s, col = c, b = 0) => add(s, col, b), t = (k / 6 - 1) * 0.075
   for (const [w, u, m] of [[-0.14, -0.05, 1], [-0.14, 0.06, -1], [0.16, -0.05, -1], [0.16, 0.06, 1]]) a([[q(w + t * m, 0.02, u), 0.022], [q(w, 0.2, u), 0.035]])
   a([[q(-0.16, 0.27), 0.085], [q(0.16, 0.29), 0.09]]); a([[q(-0.08, 0.31), 0.075]], '#33211a', -0.05); a([[q(0.2, 0.34), 0.06], [q(0.25, 0.42), 0.06]]); a([[q(0.26, 0.44), 0.062], [q(0.38, 0.41), 0.035]], c, -0.05); a([[q(0.22, 0.5, 0.04), 0.03], [q(0.2, 0.43, 0.06), 0.03]], '#33211a', -0.06); a([[q(-0.24, 0.32), 0.02], [q(-0.3, 0.44), 0.016]])
 }))
