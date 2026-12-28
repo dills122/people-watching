@@ -8,25 +8,31 @@ const home = 'People Watching'
 let open, run = 0
 
 // ---- Music: off until asked for, then remembered. It plays on while the page is out of sight.
-let sound, tune, wanted = false, since = 0
-try { wanted = localStorage.getItem('music') === 'on' } catch {}
+// It starts low, about half as loud as it was written: it's there to be left on. The slider follows the ear, so half way sounds half as loud as all the way.
+const LOW = 35, gain = v => 1.8 * (v / 100) ** 1.66
+let sound, master, tune, wanted = false, since = 0, volume = LOW
+try { wanted = localStorage.getItem('music') === 'on'; const v = localStorage.getItem('volume'); if (v > 0 && v <= 100) volume = +v } catch {}
+const keep = (name, value) => { try { localStorage.setItem(name, value) } catch {} }
 function wake() { // browsers only allow sound after a click or a key
   if (!wanted) return
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback' } catch {} // or an iPhone's silent switch mutes it
-  if (!sound) { sound = new AudioContext({ latencyHint: 'playback' }); since = performance.now(); sound.onstatechange = () => { if (heard()) since = performance.now(); listen() } }
+  if (!sound) { sound = new AudioContext({ latencyHint: 'playback' }); master = sound.createGain(); master.gain.value = gain(volume); master.connect(sound.destination); since = performance.now(); sound.onstatechange = () => { if (heard()) since = performance.now(); listen() } }
   if (sound.state !== 'running') sound.resume().catch(() => {}); listen()
 }
 const heard = () => wanted && sound?.state === 'running'
 function listen() {
-  const music = open?.music; $('music').hidden = !music; $('music').setAttribute('aria-pressed', heard())
+  const music = open?.music; $('music').hidden = $('loud').hidden = !music; $('music').setAttribute('aria-pressed', heard())
+  $('volume').value = volume; $('volume').setAttribute('aria-valuetext', `${volume}%`)
   if (tune && (!wanted || tune.music !== music)) { const old = tune; tune = undefined; old.stop(); setTimeout(() => { if (!tune) sound.suspend() }, 15_000) }
-  if (wanted && music && sound && !tune) { sound.resume().catch(() => {}); tune = { music, ...play(sound, music, { seed: open.scene.id, frame: open.frame }) } }
+  if (wanted && music && sound && !tune) { sound.resume().catch(() => {}); tune = { music, ...play(sound, music, { seed: open.scene.id, frame: open.frame, out: master }) } }
   body.dataset.music = tune ? open.scene.id : ''
 }
 $('music').onclick = () => { // on a later visit the same tap that wakes the sound may land here: it means on, not off
-  wanted = !(heard() && performance.now() - since > 500); try { localStorage.setItem('music', wanted ? 'on' : 'off') } catch {}
+  wanted = !(heard() && performance.now() - since > 500); keep('music', wanted ? 'on' : 'off'); if (wanted && !volume) set(LOW)
   listen()
 }
+function set(v) { volume = v; if (v) keep('volume', v); master?.gain.setTargetAtTime(gain(v), sound.currentTime, .05) }
+$('volume').oninput = () => { set(+$('volume').value); wanted = volume > 0; keep('music', wanted ? 'on' : 'off'); wake(); listen() } // all the way down is off, and moving it up is on
 for (const kind of ['click', 'touchend', 'keydown']) addEventListener(kind, wake)
 document.addEventListener('visibilitychange', () => { if (!document.hidden && tune) sound.resume().catch(() => {}) })
 
