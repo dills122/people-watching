@@ -1,0 +1,113 @@
+@font-face{font-family:Besley;src:url(fonts/besley.woff2) format("woff2");font-weight:400 900;font-display:swap}
+@font-face{font-family:"Hanken Grotesk";src:url(fonts/hanken-grotesk.woff2) format("woff2");font-weight:100 900;font-display:swap}
+
+/* The page keeps the same light as the hour outside. Declared as colours, they fade together. */
+@property --bg{syntax:"<color>";inherits:true;initial-value:#cfe3ea}
+@property --ink{syntax:"<color>";inherits:true;initial-value:#0f2733}
+@property --soft{syntax:"<color>";inherits:true;initial-value:#34515f}
+@property --line{syntax:"<color>";inherits:true;initial-value:#8fb3c1}
+@property --hot{syntax:"<color>";inherits:true;initial-value:#a8261c}
+@property --on{syntax:"<color>";inherits:true;initial-value:#fff}
+:root{--bg:#cfe3ea;--ink:#0f2733;--soft:#34515f;--line:#8fb3c1;--hot:#a8261c;--on:#fff;--gap:clamp(16px,2.4vw,32px);--edge:clamp(16px,4vw,56px)}
+[data-light=dawn]{--bg:#f3cfc1;--ink:#2b1a35;--soft:#5b4159;--line:#cf9b91;--hot:#6b2149;--on:#fff}
+[data-light=dusk]{--bg:#3b2a5a;--ink:#fbeedd;--soft:#d6c4df;--line:#6d5794;--hot:#ffa566;--on:#2a1a45}
+[data-light=night]{--bg:#10162b;--ink:#f3ecdc;--soft:#b5bdd6;--line:#3a456f;--hot:#ffcb66;--on:#10162b}
+[data-light=dusk],[data-light=night]{color-scheme:dark}
+
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Hanken Grotesk",system-ui,sans-serif;transition:--bg 1.2s,--ink 1.2s,--soft 1.2s,--line 1.2s,--hot 1.2s,--on 1.2s;-webkit-text-size-adjust:100%}
+h1,h2,p,ul{margin:0}
+a{color:inherit;text-underline-offset:.2em;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid var(--hot);outline-offset:3px;border-radius:2px}
+#title:focus,#panel-title:focus{outline:none}
+
+/* The front page */
+#home{padding:0 var(--edge) 40px;max-width:1720px;margin:auto}
+.top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 24px;padding:20px 0}
+.top h1{font:700 21px/1.2 Besley,Georgia,serif}
+.top nav{display:flex;gap:20px}
+#said{font:600 clamp(38px,4.7vw,84px)/1.04 Besley,Georgia,serif;letter-spacing:-.025em;text-wrap:balance;margin:clamp(16px,2.6vw,40px) 0 20px}
+#said span+span{color:var(--hot)}
+.lead{max-width:37em;font-size:clamp(17px,1.35vw,20px);color:var(--soft)}
+#wall{list-style:none;padding:0;margin:clamp(28px,2.8vw,44px) 0 clamp(48px,7vw,96px);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:clamp(28px,3vw,44px) var(--gap)}
+#wall a{display:block;text-decoration:none}
+#wall .pane{display:block;overflow:hidden;background:var(--line)}
+#wall img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;transition:transform 1.4s cubic-bezier(.2,.7,.2,1)}
+#wall a:hover img,#wall a:focus-visible img{transform:scale(1.035)}
+#wall h2{font:650 23px/1.2 Besley,Georgia,serif;margin-top:14px}
+#wall a:hover h2{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.18em}
+#wall .place{color:var(--soft)}
+#wall .look{margin-top:6px;max-width:34em}
+#about{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:32px clamp(24px,4vw,64px);border-top:1px solid var(--line);padding-top:32px;scroll-margin-top:24px}
+#about h2{font:650 21px/1.25 Besley,Georgia,serif;margin-bottom:6px}
+#about p{max-width:34em}
+#home>footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:var(--soft)}
+
+/* One painting */
+#painting{height:100vh;height:100dvh;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}
+#painting>header,#painting>footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:10px max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left))}
+#painting>footer{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+#title{font:650 22px/1.2 Besley,Georgia,serif}
+#title small{font:400 16px/1.2 "Hanken Grotesk",system-ui,sans-serif;color:var(--soft);margin-left:10px;white-space:nowrap}
+#clock{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
+.back::before{content:"←";margin-right:.4em;display:inline-block;text-decoration:none}
+#stage{grid-area:2/1;position:relative;overflow:hidden;background:#0b0f18;color:#f3ecdc}
+#stage:fullscreen{width:100vw;height:100vh}
+#view{position:absolute;inset:0;overflow:auto hidden;overscroll-behavior-x:contain;scrollbar-width:none}
+#view::-webkit-scrollbar{display:none}
+#view.wide{cursor:grab}
+#view.wide:active{cursor:grabbing}
+#view canvas{display:block;width:100%;height:100%;opacity:0;transition:opacity .7s}
+#view canvas.on{opacity:1}
+#note{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;pointer-events:none;font:500 20px/1.4 Besley,Georgia,serif}
+#note:empty{display:none}
+#hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);padding:8px 16px;border-radius:99px;background:#0b0f18d9;white-space:nowrap;pointer-events:none}
+button,#painting>footer nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:6px;background:none;color:inherit;font:inherit;font-weight:500;text-decoration:none;cursor:pointer}
+button:hover,#painting>footer nav a:hover{border-color:currentColor}
+button[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:var(--on)}
+button[aria-expanded=true]{background:var(--line);border-color:currentColor}
+#pace{display:flex;align-items:center;gap:10px;min-height:44px}
+#speed{width:140px;accent-color:var(--hot)}
+#rate{min-width:9.2em;color:var(--soft);font-variant-numeric:tabular-nums}
+#painting>footer nav{display:flex;gap:8px;margin-left:auto}
+
+/* What slides in beside it */
+#panel{grid-area:2/1;justify-self:end;z-index:1;width:min(430px,100%);display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--bg);border-left:1px solid var(--line)}
+#panel>header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 16px 10px 24px;border-bottom:1px solid var(--line)}
+#panel h2{font:650 21px/1.25 Besley,Georgia,serif}
+#panel-body{overflow:auto;overscroll-behavior:contain;padding:18px 24px 40px;overflow-wrap:break-word}
+#panel-body h3{font:650 18px/1.3 Besley,Georgia,serif;margin:28px 0 8px}
+#panel-body h4{font-weight:700;font-size:17px;margin:20px 0 6px}
+#panel-body>:first-child,#panel-body>div>:first-child{margin-top:0}
+#panel-body p+p,#panel-body ul+p,#panel-body p+ul{margin-top:.75em}
+#panel-body ul{padding-left:1.1em}
+#panel-body li+li{margin-top:.5em}
+#panel-body table{border-collapse:collapse;margin:12px 0;font-size:16px;line-height:1.4}
+#panel-body th,#panel-body td{text-align:left;vertical-align:top;padding:8px 12px 8px 0;border-top:1px solid var(--line)}
+#panel-body .moments{list-style:none;padding:0;display:grid;gap:8px}
+#panel-body .moments li{margin:0}
+.moments button{width:100%;min-height:52px;padding:8px 14px;display:grid;grid-template-columns:1fr auto;gap:0 14px;text-align:left}
+.moments button small{font-size:15px;font-weight:400;opacity:.85}
+.moments button small:last-child:nth-child(3){grid-column:1/-1}
+
+@media (max-width:760px){
+  #painting>header{display:grid;grid-template-columns:auto 1fr;gap:0 8px;padding-top:8px;padding-bottom:8px}
+  #title small{display:none}
+  #clock{grid-column:2;margin:0;font-size:16px;font-weight:500;line-height:1.3;color:var(--soft)}
+  .back{text-decoration:none;grid-row:1/3;font-size:0;width:44px;height:44px;margin-left:-10px;display:grid;place-content:center}
+  .back::before{font-size:24px;margin:0}
+  #painting>footer{display:grid;grid-template-columns:auto 1fr 1fr;gap:8px}
+  #painting>footer>button{padding:0 14px;justify-content:center;white-space:nowrap}
+  #full{display:none!important}
+  #who{grid-area:1/3}
+  #pace{grid-area:2/1/3/3;display:grid;grid-template-columns:auto 1fr;gap:0 8px;font-size:16px;line-height:1.3}
+  #speed{grid-area:2/1/3/3;width:100%;height:22px;margin:0}
+  #rate{min-width:0;text-align:right}
+  #painting>footer nav{grid-area:2/3;justify-content:flex-end}
+  #panel{align-self:end;width:100%;height:78%;border:0;border-top:1px solid var(--line);box-shadow:0 -12px 40px #0004}
+}
+@media (max-height:480px){#painting>header,#painting>footer{padding-top:4px;padding-bottom:4px}#stage{min-height:0}button,#painting>footer nav a,#pace{min-height:38px}}
+@media (max-height:480px) and (min-width:761px) and (max-width:1000px){#painting>footer{gap:8px 10px}#painting>footer button{padding:0 12px}#speed{width:90px}#painting>footer nav{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before{transition:none!important}#wall a:hover img,#wall a:focus-visible img{transform:none}}

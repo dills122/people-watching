@@ -1,0 +1,54 @@
+// Who somebody is to look at: which cut they are made from, how tall, and the colour of everything they have on.
+// Regulars are fixed. Everyone else is worked out from their number and the day, so the same stranger is the same all evening.
+import { people, CROWD, COATS, TROUSERS, HATS, GAY, HAIR, SKIN } from './wardrobe.js'
+import { SLOTS } from './slots.js'
+import { hex, floor, min } from './maths.js'
+export const hash = s => { let h = 7; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d) >>> 0; return ((h ^ h >>> 13) >>> 0) / 4294967296 }
+const pick = (l, r) => l[min(l.length - 1, floor(r * l.length))], NIGHT = ['#33407a', '#2f5a56', '#6a3344', '#4a3f6a', '#3f4a5f'], // evening suits: midnight blue, bottle green, wine, plum, slate
+  JEWEL = ['#a8323f', '#2f7f7a', '#5d4aa0', '#c08a2c', '#4a7f48', '#b54a74', '#d8b04e', '#3a5fa4', '#c8603a', '#8a4a9a'], SUITS = ['#7a6a5a', '#5a6a8a', '#8a7a5a', '#6a4a3a', '#5f6a5a', '#8a8a92', '#7a4a42', '#4a6070', '#a08a64'], PALE = ['#efe2c0', '#e8c8b8', '#c8d8d0', '#e0b545', '#d8c8d8', '#f0e8dc']
+// People with a name but a borrowed cut.
+const WHO = {
+  beau: ['gaston', { top: '#7a7f8a', leg: '#6a6e78', band: '#7a2a20', tie: '#7a2a20' }], belle: ['lea', { top: '#3f7a5a', skirt: '#3f7a5a', hat: '#efe2c0', band: '#3f7a5a' }], bar1: ['workman', { top: '#3f5f8a', leg: '#3a3440', hat: '#6a5a44' }], bar2: ['gent', { top: '#7a4a34', leg: '#3a3440', hat: '#2a2a30' }], bar3: ['felt', { top: '#5a5f50' }], bar4: ['mason1', { top: '#6a3a2a', leg: '#4a4a3a' }], bar5: ['marcel', { top: '#4a5f4a', scarf: '#c8963a' }], bar6: ['gent', { top: '#3a4a6a', hat: '#4a4038', skin: SKIN[5] }], bar7: ['workman', { top: '#8a6a4a', scarf: '#3f6a8a', hair: '#8a8078' }],
+  buyer: ['workman', {}], gent1: ['gent', {}], gent2: ['felt', {}], gent3: ['gaston', { top: '#8a94a0' }], lady1: ['walker', { top: '#4f7a6a', skirt: '#3f5a50' }], lady3: ['shop', {}], lady4: ['granny', {}], irene2: ['colette', { top: '#c8604a', skirt: '#c8604a' }], late1: ['gent', { top: '#2b3052', leg: '#2b3052' }], late2: ['lea', { top: '#7a2230', skirt: '#7a2230', hat: '#c8a24a' }],
+  'wagon1 driver': ['mason2', { top: '#4a5a3a', scarf: '#c8604a' }], 'wagon2 driver': ['workman', { top: '#5a4a6a', hat: '#4a4038' }], 'wagon3 driver': ['marcel', { top: '#6a5a4c' }], 'wagon4 driver': ['mason1', { top: '#3f5a6a', hat: '#5a4a3a' }], 'wagon5 driver': ['mason2', { top: '#2f2c2a', leg: '#24222a', shirt: '#5a544a', hat: '#24222a' }], 'milk driver': ['workman', { top: '#e8e0cc', leg: '#4a4a55', hat: '#e8e0cc' }]
+}
+// Who the seasons bring, and what the regulars put on when it turns cold: [another cut, its colours].
+Object.assign(WHO, {
+  laundress: ['maid', { top: '#9ab0c8', skirt: '#5a6a8a', hat: '#f4efe0', apron: '#f4f0e6' }], coalman: ['mason2', { top: '#3f3a40', leg: '#3a3640', shirt: '#7a6e60', scarf: '#a8352a', hat: '#2f2c32' }], iceman: ['mason1', { top: '#4a6a7a', sleeve: '#dfe4e0', leg: '#3f4a5a', skin: SKIN[4] }], washer: ['workman', { top: '#5a7aa0', leg: '#4a5a78', shirt: '#e0dcc8', scarf: '#e0b545', hat: '#3a4a6a', skin: SKIN[5] }],
+  baptiste: ['marcel', { top: '#7a5238', leg: '#4a4038', scarf: '#c8372a', hat: '#4a3a34', mous: '#3a2a20', hair: '#3a2a20', skin: SKIN[4] }], gigi: ['baker', { top: '#f7f3ea', leg: '#e8e0cc', shirt: '#f7f3ea', scarf: '#3f7a5a', hat: '#f4f0e6', hair: '#1d1512', skin: SKIN[2] }], anselme: ['gent', { top: '#7a4a6a', leg: '#5a5a6a', tie: '#e0b545', hat: '#4a3a5a', mous: '#d8d2c4', hair: '#d8d2c4', skin: SKIN[1] }], tourist: ['felt', { top: '#c8b48a', leg: '#b8a47a', hat: '#d8c8a0', tie: '#a83a2a', band: '#7a4a2a' }],
+  solange: ['colette', { top: '#5a82a8', skirt: '#3f5a78', hair: '#b8823a', stocking: '#d8b48e' }], jules: ['writer', { top: '#8a5a3a', leg: '#4a4a5a', tie: '#2f7f7a', hair: '#1d1512', skin: SKIN[5] }], captain: ['reader', { top: '#2a3a5c', leg: '#3a3f52', shirt: '#f4f0e6', tie: '#8a2a30', hat: '#2a3a5c', band: '#d8b25a', beard: '#f0ece0', hair: '#f0ece0' }], mimi: ['lea', { top: '#e08a5a', skirt: '#e08a5a', hat: '#3f6a8a', band: '#f4efe0', hair: '#8a3a1a' }], zaza: ['lea', { top: '#7ab0a0', skirt: '#7ab0a0', hat: '#c8372a', band: '#f2c23a', hair: '#1d1512', skin: SKIN[5], stocking: '#a87a5a' }], student: ['writer', { top: '#3f6a5a', leg: '#5a5a62', tie: '#e0b545', hair: '#1d1512', skin: SKIN[4] }],
+  constant: ['gent', { top: '#4a5a7a', leg: '#3a3f52', tie: '#a83a2a', mous: '#3a2416', hair: '#3a2416', skin: SKIN[2] }], blanche: ['walker', { top: '#6a8ab8', skirt: '#4a5f8a', collar: '#f4efe0', hat: '#e8c8b8', band: '#4a5f8a', hair: '#3a2416', skin: SKIN[4], glove: '#f4efe0' }]
+})
+const WARM = { gaston: ['felt', { top: '#a88a58', leg: '#6a5c48', tie: '#23406a', hat: '#5a4632', band: '#23304f', hair: '#4a2f1c', skin: SKIN[1] }], lea: ['walker', { top: '#2f7f86', skirt: '#23606a', collar: '#e8d8b0', hat: '#e0b545', band: '#7a2a20', hair: '#6a3a1f', skin: SKIN[0], glove: '#7a2a20' }], rose: ['walker', { top: '#b8483a', skirt: '#8a3428', collar: '#3a2a30', hat: '#4a2230', band: '#e0b545', hair: '#1d1512', skin: SKIN[1] }], violette: ['walker', { top: '#7a68ac', skirt: '#5a4a88', collar: '#efe2c0', hat: '#6a5a9a', band: '#efe2c0', hair: '#8a4a26', skin: SKIN[0] }], beau: ['felt', { top: '#6a7080', leg: '#5a5e68', tie: '#7a2a20', hat: '#4a4650' }], belle: ['walker', { top: '#3f7a5a', skirt: '#2f5f48', collar: '#efe2c0', hat: '#efe2c0', band: '#3f7a5a' }], mimi: ['walker', { top: '#e08a5a', skirt: '#a85a3a', hat: '#3f6a8a', band: '#f4efe0', hair: '#8a3a1a', skin: SKIN[0] }], zaza: ['walker', { top: '#5a9a8a', skirt: '#3f7468', hat: '#c8372a', band: '#f2c23a', hair: '#1d1512', skin: SKIN[5] }], solange: ['shop', { top: '#5a82a8', skirt: '#3f5a78', scarf: '#e0b545', hat: '#3f5a78', hair: '#b8823a', skin: SKIN[0] }] }, COAT = { gaston: 'gent', lea: 'walker', colette: 'shop', writer: 'felt' } // strangers dress for the weather too
+const CARNIVAL = ['#d8322a', '#f2c23a', '#2f8f8a', '#7a4ab0', '#e87a3a', '#3a6ac0', '#e85a8a', '#4a9a4a']
+const EVENING = /^(gala|stalls|dress)/, SCHOOL = /^(follower|pupil|tardy|noon|after|orphan|hoop|unlucky|leaper|snowkid|(cone|ice|balloon)\d+c$)/, PAIRS = /^(church|chapel|stroll|gods|gala|stalls|dress|wedding|hearer|toast|mass|mask|carol)/, DANCE = /^dance\d+([ab])/
+// Down the streets the haze takes the colour out of everything, so a coat grows richer with distance: six steps, too small to see.
+export const FAR = 5
+export function richer(w, k) {
+  if (!w.far[k]) { const d = new Float32Array(w.dye), u = k / FAR; for (let i = 0; i < d.length; i += 4) { const l = .3 * d[i] + .55 * d[i + 1] + .15 * d[i + 2]; for (let j = 0; j < 3; j++) d[i + j] = Math.max(0, l * (1 - .12 * u) + (d[i + j] - l) * (1 + .75 * u)) } w.far[k] = d }
+  return w.far[k]
+}
+export function looks() {
+  const known = new Map()
+  return (p, day, cold) => {
+    const own = p.crowd || people[p.id] && !p.bride || WHO[p.id] ? p.id : p.id + '/' + day, key = cold ? own + '*' : own; if (known.has(key)) return known.get(key)
+    const r = k => hash(own + k); let id = p.id, dye = {}, tall = 1, stranger = false
+    if (cold && WARM[id] && !p.bride) [id, dye] = WARM[id]; else if (WHO[id]) [id, dye] = WHO[id]
+    else if (!people[id]) {
+      stranger = true; const guest = /^g[ti]\d\.(\d)([mf])/.exec(id) || /^dash(\d)([mf])/.exec(id), late = guest && id[0] === 'g' && +guest[1] > 5 || EVENING.test(id), second = id.endsWith('+'), first = second ? hash(id.slice(0, -1) + 'k') : 0
+      let kind = DANCE.test(id) ? (DANCE.exec(id)[1] === 'a' ? 'man' : 'woman') : id.startsWith('chaser') ? 'man' : SCHOOL.test(id) ? 'child' : guest ? (guest[2] === 'm' ? 'man' : 'woman') : PAIRS.test(id) ? (+id.at(-1) % 2 ? 'woman' : 'man') : id.startsWith('nun') ? 'woman' : second ? (r('k') < .12 ? 'child' : r('k') < .82 ? (first < .56 && first > .06 ? 'woman' : 'man') : first < .56 ? 'man' : 'woman') : r('k') < .06 ? 'child' : r('k') < .56 ? 'man' : 'woman'; if (/^(church|stroll)[23]$/.test(id)) kind = 'child'; if (p.late && kind === 'child') kind = r('k') < .03 ? 'man' : 'woman' // no children out alone at night
+      const cut = r('cut'); if (kind === 'child') tall = .9 + .2 * r('grown')
+      id = kind === 'child' ? (SCHOOL.test(id) ? pick(['boy', 'girl', 'boy', 'girl'], r('cut')) : pick(CROWD.child, cut)) : late ? (kind === 'man' ? pick(['gent', 'gent', 'gaston', 'felt'], cut) : pick(['lea', 'lea', 'shop', 'colette'], cut)) : guest ? (kind === 'man' ? pick(['gaston', 'gent', 'felt', 'writer', 'workman'], cut) : pick(['lea', 'colette', 'lea', 'shop', 'granny'], cut)) : pick(CROWD[kind], cut)
+      if (p.id.startsWith('chaser')) id = 'writer'; else if (cold && COAT[id]) id = COAT[id]
+      const c = p.id.startsWith('mask') ? pick(CARNIVAL, r('coat')) : pick(COATS, r('coat')), c2 = pick(COATS, r('coat2')), evening = pick(JEWEL, r('jewel'))
+      dye = kind === 'woman' ? { top: late ? evening : c, skirt: late || r('s') < .5 ? (late ? evening : c) : c2, hat: r('h') < .5 ? (late ? evening : c) : pick(late ? PALE : GAY, r('hat')), band: pick(GAY, r('band')), collar: pick(GAY, r('col')), scarf: pick(late ? PALE : GAY, r('sc')) } : { top: late && r('black') < .45 ? pick(NIGHT, r('coat')) : late ? pick(SUITS, r('coat')) : c, leg: late ? pick(['#34384f', '#4a4656', '#5f6070', '#75624f'], r('leg')) : pick(TROUSERS, r('leg')), hat: id === 'gaston' ? '#ecd58e' : pick(HATS, r('hat')), tie: pick(late ? ['#f7f3ea', '#7a2a20', '#c8a24a'] : GAY, r('tie')), scarf: pick(GAY, r('sc')) }
+      if (p.id.startsWith('orphan')) Object.assign(dye, { top: '#4a5470', skirt: '#4a5470', leg: '#3a3f50', hat: '#2f3448', collar: '#f4f0e6' }); if (p.id.startsWith('wedding') && kind === 'woman') dye.top = dye.skirt = pick(PALE, r('jewel'))
+      if (p.id.startsWith('mask')) { dye.leg = pick(CARNIVAL, r('leg')); dye.hat = pick(CARNIVAL, r('hat')); dye.scarf = dye.collar = pick(CARNIVAL, r('sc')); dye.skirt = pick(CARNIVAL, r('s')) }
+      dye.skin = pick([...SKIN.slice(0, 4), SKIN[1], SKIN[2], SKIN[4], SKIN[5], SKIN[6]], r('skin')); dye.hair = pick(HAIR, r('hair')); if (id === 'granny') delete dye.top
+    }
+    if (p.bride) dye = { ...dye, top: '#f6f0e2', skirt: '#f6f0e2', hat: '#fbf6ea', band: '#e8c8c0' }
+    const w = people[id], base = w.of ? people[w.of] : w, all = { ...base.dye, ...w.dye, ...dye }, d = new Float32Array(SLOTS.length * 4)
+    SLOTS.forEach((s, i) => { d.set(hex(all[s] ?? (s === 'glove' ? all.skin : s === 'sleeve' || s === 'skirt' ? all.top : s === 'mous' || s === 'beard' ? all.hair : '#888888')), i * 4); d[i * 4 + 3] = 1 })
+    const o = { id: w.of || id, h: w.h * tall * (stranger ? .96 + .08 * r('h2') : 1), fem: !!base.cut.fem, b: base.cut.b || 1, age: base.cut.old ? .5 : 0, dye: d, seed: r('seed'), child: !!base.cut.child, stranger, far: [d] }; if (known.size > 3000) known.clear(); known.set(key, o); return o
+  }
+}
