@@ -1,0 +1,15 @@
+{
+  "id": "market",
+  "title": "Market day",
+  "place": "A walled Flemish town",
+  "seed": "Saint Remy fair",
+  "utcOffset": 0,
+  "epoch": "2026-11-01T04:00:00Z",
+  "calendarStart": "1500-08-06",
+  "latitude": 51,
+  "engine": "0.3.0-alpha.3",
+  "dayStart": 4,
+  "speed": 1,
+  "unitsPerMetre": 1,
+  "topSpeed": 7
+}

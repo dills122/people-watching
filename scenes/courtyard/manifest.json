@@ -1,0 +1,15 @@
+{
+  "id": "courtyard",
+  "title": "The courtyard",
+  "place": "A big American city",
+  "seed": "Sycamore Street back",
+  "utcOffset": -5,
+  "epoch": "2026-11-01T09:00:00Z",
+  "calendarStart": "1963-04-25",
+  "latitude": 40.7,
+  "engine": "0.3.0-alpha.3",
+  "dayStart": 4,
+  "speed": 1,
+  "unitsPerMetre": 1,
+  "topSpeed": 7
+}

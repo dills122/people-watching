@@ -1,0 +1,32 @@
+// The church behind the houses: a west tower, a long nave under a steep slate roof, a lower aisle and a flèche.
+import { pr } from '../place.js'
+import { clamp, ctx, edge, fill, lerp, mix, path, rgba, rng, thin } from './kit.js'
+export function paintChurch({ pane, cover }) {
+  const Z = 128, r = rng(311), c = q => mix(q, '#a9bcba', 0.3), P = (X, Y, z = Z) => pr(X, Y, z), stone = c('#b9ac8c'), dark = c('#6d675c'), pale = c('#e0d4b2'), slate = c('#51606e'), deep = c('#2f3b48'), Q = (a, b, x, y, k) => fill([P(a, b), P(x, b), P(x, y), P(a, y)], k)
+  const blocks = (x0, x1, y0, y1, n) => { for (let i = 0; i < n; i++) { const x = lerp(x0, x1, r()), y = lerp(y0, y1, r()); Q(x, y, Math.min(x1, x + 0.5 + r() * 0.4), y + 0.34, rgba(r() < 0.5 ? dark : pale, 0.2)) } for (let y = y0; y < y1; y += 0.42) thin(ctx, [P(x0, y), P(x1, y)], 0.5, rgba(dark, 0.22)) }
+  const lancet = (x, y0, y1, w, tracery) => { const s = [P(x - w, y0), P(x - w, y1 - w * 1.5), P(x - w * 0.55, y1 - w * 0.45), P(x, y1), P(x + w * 0.55, y1 - w * 0.45), P(x + w, y1 - w * 1.5), P(x + w, y0)], big = s.map(p => { const m = P(x, (y0 + y1) / 2); return [m[0] + (p[0] - m[0]) * 1.32, m[1] + (p[1] - m[1]) * 1.1] }); fill(big, pale); fill(s, deep); pane(big, [s], 14); if (tracery) { thin(ctx, [P(x, y0), P(x, y1 - w)], 0.9, pale); for (const k of [-1, 1]) thin(ctx, [P(x, y1 - w * 1.7), P(x + k * w * 0.6, y1 - w * 0.7)], 0.7, pale); thin(ctx, [P(x - w, lerp(y0, y1, 0.4)), P(x + w, lerp(y0, y1, 0.4))], 0.6, pale) } }
+  // nave roof, lit from the left with courses of slate and small dormers
+  const roof = [P(21, 10.4), P(39, 10.4), P(38, 17.6, Z + 7), P(21, 17.6, Z + 7)]; cover(roof); fill(roof, slate); ctx.save(); path(ctx, roof); ctx.clip()
+  for (let i = 0; i < 26; i++) { const t = i / 26, a = [lerp(roof[0][0], roof[3][0], t), lerp(roof[0][1], roof[3][1], t)], b = [lerp(roof[1][0], roof[2][0], t), lerp(roof[1][1], roof[2][1], t)]; thin(ctx, [a, b], 0.8, rgba(deep, 0.35)) }
+  for (let i = 0; i < 260; i++) { const x = lerp(21, 38, r()), y = lerp(10.5, 17.4, r()), p = P(x, y, Z + (y - 10.4) * 0.97); fill([p, [p[0] + 4, p[1]], [p[0] + 4, p[1] + 1.8], [p[0], p[1] + 1.8]], rgba(r() < 0.5 ? c('#8b9aa3') : deep, 0.3)) }
+  { const g = ctx.createLinearGradient(roof[0][0], 0, roof[1][0], 0); g.addColorStop(0, 'rgba(255,240,205,.18)'); g.addColorStop(1, 'rgba(30,38,52,.22)'); ctx.fillStyle = g; ctx.fillRect(roof[0][0] - 10, roof[3][1] - 10, 400, 200) } ctx.restore()
+  thin(ctx, [roof[3], roof[2]], 2, c('#c8c4ae')); for (let i = 0; i < 12; i++) { const p = [lerp(roof[3][0], roof[2][0], i / 11), lerp(roof[3][1], roof[2][1], i / 11)]; thin(ctx, [p, [p[0], p[1] - 3.4]], 1.1, c('#c8c4ae')) }
+  for (const x of [25.4, 29.2, 33]) { const y = 12.2, z = Z + 1.7; fill([P(x - 0.62, y, z), P(x - 0.62, y + 1.1, z), P(x, y + 2.3, z), P(x + 0.62, y + 1.1, z), P(x + 0.62, y, z)], stone); fill([P(x, y, z), P(x, y + 2.3, z), P(x + 0.62, y + 1.1, z), P(x + 0.62, y, z)], rgba(dark, 0.45)); fill([P(x - 0.25, y + 0.2, z), P(x - 0.25, y + 1, z), P(x, y + 1.4, z), P(x + 0.25, y + 1, z), P(x + 0.25, y + 0.2, z)], deep) }
+  { const x = 30.6, z = Z + 7; fill([P(x - 0.85, 17.4, z), P(x - 0.75, 19.6, z), P(x + 0.75, 19.6, z), P(x + 0.85, 17.4, z)], stone); for (const q of [-0.36, 0.36]) fill([P(x + q - 0.18, 17.9, z), P(x + q - 0.18, 19.1, z), P(x + q + 0.18, 19.1, z), P(x + q + 0.18, 17.9, z)], deep); fill([P(x - 0.95, 19.5, z), P(x, 25.6, z), P(x + 0.95, 19.5, z)], c('#4b5a69')); fill([P(x, 19.5, z), P(x, 25.6, z), P(x + 0.95, 19.5, z)], rgba(deep, 0.5)); thin(ctx, [P(x, 25.6, z), P(x, 27, z)], 1, '#c9a54c') }
+  // clerestory wall, then the aisle in front of it
+  Q(21, 0, 39, 10.5, stone); blocks(21, 39, 7, 10.4, 60); thin(ctx, [P(21, 10.45), P(39, 10.45)], 2, pale)
+  for (let i = 0; i < 7; i++) lancet(23.4 + i * 2.3, 7.6, 9.9, 0.42)
+  fill([P(21, 5.2), P(39, 5.2), P(39, 7.3, Z + 2), P(21, 7.3, Z + 2)], c('#5d6b76')); for (let i = 1; i < 6; i++) thin(ctx, [P(21, 5.2 + i * 0.35), P(39, 5.2 + i * 0.35)], 0.6, rgba(deep, 0.4)); Q(21, 0, 39, 5.3, stone); blocks(21, 39, 0, 5.2, 70)
+  for (let i = 0; i < 7; i++) lancet(23.4 + i * 2.3, 1.6, 4.7, 0.55, 1)
+  for (let i = 0; i < 8; i++) { const x = 22.3 + i * 2.3; Q(x - 0.3, 0, x + 0.3, 10.6, pale); Q(x + 0.05, 0, x + 0.3, 10.6, rgba(dark, 0.6)); fill([P(x - 0.34, 10.6), P(x, 12.3), P(x + 0.34, 10.6)], pale); fill([P(x, 10.6), P(x, 12.3), P(x + 0.34, 10.6)], rgba(dark, 0.6)) }
+  // west tower: corner buttresses, two storeys of bell openings, a gallery and a broad spire
+  const x0 = 15.3, x1 = 22.7, m = 19; cover([P(x0, 0), P(x1, 0), P(x1 - 0.4, 18.5), P(m, 27), P(x0 + 0.4, 18.5)]); fill([P(x0, 0), P(x1, 0), P(x1 - 0.4, 18.5), P(x0 + 0.4, 18.5)], stone); blocks(x0 + 0.3, x1 - 0.3, 0, 18.4, 190)
+  { const a = P(x0, 0), b = P(x1, 0), g = ctx.createLinearGradient(a[0], 0, b[0], 0); g.addColorStop(0, 'rgba(255,240,205,.22)'); g.addColorStop(0.55, 'rgba(255,240,205,0)'); g.addColorStop(1, 'rgba(50,52,64,.34)'); ctx.fillStyle = g; const t = P(0, 18.5); ctx.fillRect(a[0], t[1], b[0] - a[0], a[1] - t[1]) }
+  for (const [y, h] of [[6.4, 4.2], [12.2, 4.6]]) for (const q of [-1.35, 1.35]) lancet(m + q, y, y + h, 0.72, 1)
+  for (const y of [5.4, 11.4, 17.7]) { Q(x0 - 0.1, y, x1 + 0.1, y + 0.32, pale); Q(x0 - 0.1, y - 0.18, x1 + 0.1, y, rgba(dark, 0.5)) }
+  for (const x of [x0 + 0.3, x1 - 0.3]) { Q(x - 0.55, 0, x + 0.55, 16, pale); Q(x + 0.12, 0, x + 0.55, 16, rgba(dark, 0.55)); for (const y of [5.6, 11.6]) fill([P(x - 0.62, y), P(x + 0.62, y), P(x + 0.5, y + 0.8), P(x - 0.5, y + 0.8)], c('#8b8674')) }
+  for (let i = 0; i < 9; i++) Q(x0 + 0.3 + i * 0.8, 18.5, x0 + 0.72 + i * 0.8, 19.2, pale)
+  for (const x of [x0 + 0.5, x1 - 0.5]) { fill([P(x - 0.42, 18.3), P(x - 0.36, 20.4), P(x, 22.8), P(x + 0.36, 20.4), P(x + 0.42, 18.3)], pale); fill([P(x, 18.3), P(x, 22.8), P(x + 0.36, 20.4), P(x + 0.42, 18.3)], rgba(dark, 0.6)) }
+  const sp = [P(x0 + 1.1, 18.7), P(m, 27), P(x1 - 1.1, 18.7)]; fill(sp, c('#5a6a78')); fill([P(m - 0.4, 18.7), P(m, 27), P(x1 - 1.1, 18.7)], rgba(deep, 0.45)); fill([P(x1 - 2.2, 18.7), P(m, 27), P(x1 - 1.1, 18.7)], rgba(deep, 0.35)); for (let i = 1; i < 12; i++) { const t = i / 12; thin(ctx, [[lerp(sp[0][0], sp[1][0], t), lerp(sp[0][1], sp[1][1], t)], [lerp(sp[2][0], sp[1][0], t), lerp(sp[2][1], sp[1][1], t)]], 0.6, rgba(deep, 0.4)) } thin(ctx, [sp[0], sp[1]], 1.2, c('#a9b4b4')); edge(sp, 0.6, deep)
+  thin(ctx, [sp[1], [sp[1][0], sp[1][1] - 9]], 1.2, '#c9a54c')
+}
