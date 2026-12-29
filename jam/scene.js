@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
-import { DAY, HOUR } from '../engine/living-timeline.js'
+import { DAY, HOUR } from 'ordinary-hours'
 import { version } from './runtime.js'
 
 export function scene(id = 'starter') {

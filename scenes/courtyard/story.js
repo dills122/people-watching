@@ -1,6 +1,6 @@
 // What happens in the building besides ordinary days: the long stories, the visitors, the odd night. One step for each day,
 // in order. What it leaves in `state` lasts; what it returns is that day's record.
-import { HOUR } from '../../engine/living-timeline.js'
+import { HOUR } from 'ordinary-hours'
 import { evening as tonight } from './evenings.js'
 import { forecast, lying, path, STEADY } from './weather.js'
 

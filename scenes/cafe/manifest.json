@@ -7,7 +7,7 @@
   "epoch": "2026-11-01T04:00:00Z",
   "calendarStart": "1926-08-09",
   "latitude": 48.9,
-  "engine": "0.3.0-alpha.3",
+  "engine": "0.3.0-alpha.7",
   "dayStart": 4,
   "speed": 1,
   "unitsPerMetre": 1,

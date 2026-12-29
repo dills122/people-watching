@@ -1,6 +1,6 @@
 // The working day of the cafe: who sits where and when, and the rounds of the two waiters. Nothing arrives on a table unless a waiter
 // took the order, waited for it at the bar, carried it out and set it down; nothing leaves unless he cleared it.
-import { HOUR, MINUTE } from '../../engine/living-timeline.js'
+import { HOUR, MINUTE } from 'ordinary-hours'
 import { TABLES, SEATS, SPOTS, SERVE } from './ground.js'
 import { journey, walkTime } from './legs.js'
 export const at = (h, m = 0, s = 0) => Math.round((((h - 4 + 24) % 24) + m / 60 + s / 3600) * HOUR)

@@ -1,6 +1,6 @@
 // The weather. forecast() is asked once a day, by story.js, and its answer is kept in the day's record; everything else here only
 // reads that record, so that any moment can be worked out by itself. Hours are the clock's (25 is one in the morning).
-import { HOUR, MINUTE } from '../../engine/living-timeline.js'
+import { HOUR, MINUTE } from 'ordinary-hours'
 import { dice } from '../../jam/people.js'
 const clamp = v => Math.min(1, Math.max(0, v)), smooth = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v) }
 

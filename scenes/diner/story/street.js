@@ -103,6 +103,8 @@ function stop(n, k, weekday, wet) {
 }
 // t: ms since the story began. Everyone out walking at that instant.
 export function passers(t, weekday, wetAt, sellerAt) {
+  // The opening frame interpolates from a sample 400 ms before the story starts.
+  if (t < 0) return []
   const out = [], n = floor(t / MIN), today = floor(t / DAY), env = k => { const day = floor(k / 1440); return { weekday: (weekday + (day - today) % 7 + 7) % 7, wet: wetAt(k * MIN), sellerAt } }, m = floor(t / TURNS)
   for (const q of m ? [m - 1, m] : [m]) for (let k = 0; k < SPOTS.length; k++) { const e = env(floor(q * TURNS / MIN)); for (const p of stop(q, k, e.weekday, e.wet)) if (t >= p.from && t < p.to) out.push(p) }
   for (let k = max(0, n - 4); k <= n; k++) for (const p of minute(k, env)) if (t >= p.from && t < p.to) out.push(p) // the slowest of them, far off, is on view for some four minutes
