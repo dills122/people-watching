@@ -1,5 +1,5 @@
 // Who is where, and why. No drawing in here.
-import { HOUR, MINUTE } from '../../engine/living-timeline.js'
+import { HOUR, MINUTE } from 'ordinary-hours'
 import { sun } from '../../jam/sun.js'
 import { PEOPLE } from './people.js'
 import { SPOTS, tag, places, hidden, yardScale } from './spots.js'

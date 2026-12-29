@@ -46,7 +46,7 @@ They're not perfect. In a thick crowd you may still see two people brush through
 You need [Node.js](https://nodejs.org) 22.12 or newer.
 
 ```bash
-npm install
+npm ci
 npm run build
 npm start
 ```
@@ -61,7 +61,7 @@ npm run preview -- cafe
 | --- | --- |
 | `scenes/` | The six paintings, each with its code, its painted layers and `CAST.md`, the guide to who's who |
 | `jam/` | What the painters shared: walking, crowds, sun and moon, and the tools for looking and checking |
-| `engine/` | Living Timeline, the story engine that decides what happens when. [Its guide](engine/GUIDE.md) |
+| `engine/` | The original jam kit and [guide](engine/GUIDE.md). The gallery, previews and tests use [Ordinary Hours 0.3.0-alpha.7](https://www.npmjs.com/package/ordinary-hours/v/0.3.0-alpha.7) from npm. |
 | `site/` | The gallery |
 | `tools/build.mjs` | Builds everything into `_site`, which is what GitHub Pages serves |
 | `BRIEF.md` | What the painters were told |

@@ -8,4 +8,4 @@ All of it is made by code. You can use those methods under MIT. The characters a
 
 You are welcome to run the paintings on your own computer, and to change them there. If you share your own version, swap in your own art, writing and characters.
 
-The Living Timeline engine and the fonts are not part of this. They keep their own licenses.
+The Ordinary Hours engine (formerly Living Timeline) and the fonts are not part of this. They keep their own licenses.

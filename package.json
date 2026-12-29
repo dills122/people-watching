@@ -24,5 +24,8 @@
     "@fontsource-variable/hanken-grotesk": "6.0.1",
     "esbuild": "0.28.2",
     "marked": "18.4.4"
+  },
+  "dependencies": {
+    "ordinary-hours": "0.3.0-alpha.7"
   }
 }
