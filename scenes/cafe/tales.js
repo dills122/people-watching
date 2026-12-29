@@ -1,6 +1,6 @@
 // The stories that run on from day to day. Each morning tells() looks at how yesterday ended, lets a few things happen, and says
 // what that means for today: who sits with whom, who has gone, what stands on the flower cart. State is plain numbers and words.
-import { MINUTE } from '../../engine/living-timeline.js'
+import { MINUTE } from 'ordinary-hours'
 import { at } from './service.js'
 export const begin = () => ({ snow: 0, man: 0, heap: 0, beat: { warm: 0, stage: 0 }, post: { sent: 0, heard: 0, here: 0 }, love: { stage: 0, warm: 0, cross: 0, days: 0 }, feud: { run: 0, cross: 0 }, stall: { money: 12, size: 0 }, room: { who: 'lodger', letters: 0, saved: 0, empty: 0, suit: 0 }, cat: { trust: 0, stage: 0 }, easel: { left: 0, rest: 9 }, book: { pages: 40, done: 0 } })
 

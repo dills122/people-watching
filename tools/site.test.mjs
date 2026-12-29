@@ -14,7 +14,7 @@ test('everything the page asks for is there', () => {
   for (const [, name] of css.matchAll(/url\("?([^")]+)"?\)/g)) has(name)
   for (const [, id] of app.matchAll(/\$\('([\w-]+)'\)/g)) assert.ok(html.includes(`id="${id}"`), 'nothing is called ' + id)
   for (const { id, slug } of scenes) { assert.ok(html.includes(`href="#${slug}"`)); has(`paintings/${id}.js`); for (const p of pictures) has(`pictures/${id}-${p.replace(':', '')}.jpg`); assert.match(read(`paintings/${id}/who.html`), /<h3>/) }
-  has('cover.jpg'); has('fonts/besley-LICENSE.txt'); has('fonts/hanken-grotesk-LICENSE.txt'); has('paintings/living-timeline-LICENSE.txt')
+  has('cover.jpg'); has('fonts/besley-LICENSE.txt'); has('fonts/hanken-grotesk-LICENSE.txt'); has('paintings/ordinary-hours-LICENSE.txt')
 })
 for (const { id, days, times } of scenes) test(`${id} can go to every moment it offers`, async () => {
   const scene = await import(join(out, 'paintings', id + '.js')), today = scene.local(scene.now()).day

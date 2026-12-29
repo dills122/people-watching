@@ -1,6 +1,6 @@
 // The story of the corner. Units are metres on the ground: x goes right, y goes away from us (the painting calls it z).
 // Everyone's day is worked out from the date, so any instant can be asked for on its own.
-import { HOUR, MINUTE } from '../../engine/living-timeline.js'
+import { HOUR, MINUTE } from 'ordinary-hours'
 import { dice, path } from '../../jam/people.js'
 import { sun } from '../../jam/sun.js'
 import { solar } from './light.js'

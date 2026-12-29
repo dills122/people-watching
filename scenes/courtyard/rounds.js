@@ -1,7 +1,7 @@
 // Turns the day's record into where everybody is at every moment. The record (world.js) says what kind of day it is and
 // what is going to happen; this fits it together: nobody in the same chair twice, time to walk between places, doors that
 // open for people. Pure: the same record always gives the same day.
-import { HOUR, MINUTE } from '../../engine/living-timeline.js'
+import { HOUR, MINUTE } from 'ordinary-hours'
 import { dice } from '../../jam/people.js'
 import { PEOPLE } from './people.js'
 import { SPOTS, route, hidden, clash, partOf, DOORS } from './spots.js'
