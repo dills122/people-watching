@@ -61,7 +61,7 @@ npm run preview -- cafe
 | --- | --- |
 | `scenes/` | The six paintings, each with its code, its painted layers and `CAST.md`, the guide to who's who |
 | `jam/` | What the painters shared: walking, crowds, sun and moon, and the tools for looking and checking |
-| `engine/` | The original jam kit and [guide](engine/GUIDE.md). The gallery, previews and tests use [Ordinary Hours 0.3.0-alpha.7](https://www.npmjs.com/package/ordinary-hours/v/0.3.0-alpha.7) from npm. |
+| `engine/` | The original jam kit and [guide](engine/GUIDE.md). The gallery, previews and tests use [Ordinary Hours 1.0.0-rc.1](https://www.npmjs.com/package/ordinary-hours/v/1.0.0-rc.1) from npm. |
 | `site/` | The gallery |
 | `tools/build.mjs` | Builds everything into `_site`, which is what GitHub Pages serves |
 | `BRIEF.md` | What the painters were told |

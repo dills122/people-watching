@@ -26,6 +26,6 @@
     "marked": "18.4.4"
   },
   "dependencies": {
-    "ordinary-hours": "0.3.0-alpha.7"
+    "ordinary-hours": "1.0.0-rc.1"
   }
 }
