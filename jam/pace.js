@@ -1,6 +1,6 @@
 // How fast people really go, and how many are on the move.   npm run pace -- <id> [day]
 // Every visible walker is timed over one second, each minute of the hour, at hours when people come to look.
-import { DAY } from '../engine/living-timeline.js'
+import { DAY } from 'ordinary-hours'
 import { buildWorld } from './runtime.js'
 import { load } from './scene.js'
 const { manifest, default: definition, cast } = await load(process.argv[2]), M = manifest.unitsPerMetre, world = buildWorld(manifest, definition), day = +(process.argv[3] ?? 60)

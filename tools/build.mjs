@@ -40,5 +40,5 @@ for (const { id } of scenes) for (const p of pictures) { const name = `${id}-${p
 for (const font of ['besley', 'hanken-grotesk']) {
   const from = join(root, 'node_modules/@fontsource-variable', font); cpSync(join(from, `files/${font}-latin-wght-normal.woff2`), to('fonts', font + '.woff2')); cpSync(join(from, 'LICENSE'), to('fonts', font + '-LICENSE.txt'))
 }
-cpSync(join(root, 'engine/LICENSE'), to('paintings/living-timeline-LICENSE.txt')); writeFileSync(to('.nojekyll'), '')
+cpSync(join(root, 'node_modules/ordinary-hours/LICENSE'), to('paintings/ordinary-hours-LICENSE.txt')); writeFileSync(to('.nojekyll'), '')
 console.log(`Built ${scenes.length} paintings into _site`)

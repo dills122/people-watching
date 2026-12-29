@@ -1,7 +1,7 @@
 // What the time of year brings to the corner, and the days worth waiting for. Everything here can be moved or taken out on its own.
 // A block adds people with the tools of world.js, and things that stand about for a while (`set`) with their size over time.
 // `y` is the day of the year, counted from nought: 0 is the first of January, 194 the fourteenth of July, 357 Christmas Eve.
-import { HOUR, MINUTE } from '../../engine/living-timeline.js'
+import { HOUR, MINUTE } from 'ordinary-hours'
 import { at } from './service.js'
 const SEC = 1000
 export const TRADE = [5.35, 9.29], HEAP = [5.35, 8.2] // the kerb-side trader's place, and where the leaves are swept to

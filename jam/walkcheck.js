@@ -1,6 +1,6 @@
 // One thread of jam/check.js: follows everybody through part of a day.
 import { parentPort, workerData } from 'node:worker_threads'
-import { DAY } from '../engine/living-timeline.js'
+import { DAY } from 'ordinary-hours'
 import { buildWorld, localTime } from './runtime.js'
 import { load } from './scene.js'
 const { id: sceneId, day, from, to } = workerData, { manifest, default: definition, cast } = await load(sceneId)

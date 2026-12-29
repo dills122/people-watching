@@ -1,4 +1,4 @@
-import { DAY } from '../engine/living-timeline.js'
+import { DAY } from 'ordinary-hours'
 import { buildWorld, instant, localTime, worldTime } from './runtime.js'
 
 // Private preview.  ?at=18:30  holds a local clock time.  ?day=3 picks a story day.  ?from=07:50&speed=60 runs from there.

@@ -1,7 +1,8 @@
-import { createHistory, createWorld, DAY, HOUR } from '../engine/living-timeline.js'
+import pkg from '../package.json' with { type: 'json' }
+import { createHistory, createWorld, DAY, HOUR } from 'ordinary-hours'
 import { dice } from './people.js'
 
-export const version = '0.3.0-alpha.3'
+export const version = pkg.dependencies['ordinary-hours']
 
 // The place shares the viewer's clock: at 8 in the evening for whoever is looking, it is 8 in the evening there.
 // Everyone sees the same story. Someone further east is simply a few hours further into it.

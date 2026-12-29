@@ -4,7 +4,7 @@
 // The check looks every two seconds, so mark the last 4 metres before such a place.
 import assert from 'node:assert/strict'
 import { Worker } from 'node:worker_threads'
-import { DAY } from '../engine/living-timeline.js'
+import { DAY } from 'ordinary-hours'
 import { buildWorld } from './runtime.js'
 import { load } from './scene.js'
 const { manifest, default: definition, cast } = await load(process.argv[2])

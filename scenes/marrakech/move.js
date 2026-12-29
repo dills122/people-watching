@@ -1,5 +1,5 @@
 // Ways across the square, and how a body moves along them. Metres: x to the right, y away from the terrace.
-import { HOUR, MINUTE } from '../../engine/living-timeline.js'
+import { HOUR, MINUTE } from 'ordinary-hours'
 import { path, streets } from '../../jam/people.js'
 import { proj } from './place.js'
 export { HOUR, MINUTE }
