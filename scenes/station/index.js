@@ -8,6 +8,7 @@ import { light, lampAt } from './light.js'
 import { flash } from './weather.js'
 import { birds, boardRows, hall, station, wet } from './world.js'
 import { terrier } from './wardrobe.js'
+import { quiet, shaped } from './cat.js'
 import { shopDoor } from './ways.js'
 
 const KCUT = [576, 322, 204, 300], RAIL = 838, RAILTOP = 842, PEOPLETOP = 296, FLOORTOP = 436, SLICES = [7.5, 20.5, 33.5, 46.5, 59.5], LAYERS = 6, MOST = 40000, ROWS = 200
@@ -66,7 +67,7 @@ export async function mount(canvas, signal, { asset }) {
   // The openings people pass through. Beyond one, only what shows inside it is painted.
   const GATES = new Float32Array(9 * 4); DOORS.forEach(([x, y, w, h], i) => { const a = cam([x - w / 2, y + h, END]), b = cam([x + w / 2, y, END]); GATES.set([a[0], a[1], b[0], b[1] + 1], (i + 1) * 4) }); for (const i of [0, 1, 2]) GATES.set([shopDoor(i) - 0.58, shopDoor(i) + 0.58, 0, 3.1], (i + 6) * 4)
   const bodies = new Map(); let turn = 0
-  const outfits = new WeakMap(), outfit = p => { if (p.model) return p.model; if (p.look.dog) return terrier[Math.round((Math.sin(p.e / 0.6 * TAU) * p.gait + 1) * (terrier.length - 1) / 2)]; let set = outfits.get(p.look); if (!set) outfits.set(p.look, set = {}); const far = p.y > 47, key = `${far} ${p.cL ?? ''} ${p.cR ?? ''}`; return set[key] ??= build(p.look, { cL: p.cL, cR: p.cR, far }) }
+  const outfits = new WeakMap(), outfit = p => { if (p.model) return p.model; if (p.cat) return shaped(p.cat); if (p.look.dog) return terrier[Math.round((Math.sin(p.e / 0.6 * TAU) * p.gait + 1) * (terrier.length - 1) / 2)]; let set = outfits.get(p.look); if (!set) outfits.set(p.look, set = {}); const far = p.y > 47, key = `${far} ${p.cL ?? ''} ${p.cR ?? ''}`; return set[key] ??= build(p.look, { cL: p.cL, cR: p.cR, far }) }
   function body(p, lit) {
     // lamp: how brightly the lamps shine on them, from which side, how far they are off the floor (their shadow and reflection shrink away: on the stairs, and in a doorway), and the door they are in
     const model = outfit(p); let b = bodies.get(p.id)
@@ -150,7 +151,7 @@ export async function mount(canvas, signal, { asset }) {
 
       // Load the brush: everyone and everything, from the back of the hall to the front.
       nBalls = nParts = 0; nSolid = MOST
-      const crew = hall(frame), all = [...crew.things, ...crew.people], groups = { clerk: [], gated: [], desk: [], far: [], back: [], front: [] }
+      const crew = hall(frame), puss = calm ? { id: 'Dinah', ...quiet(), cat: quiet() } : crew.cat, all = [...crew.things, ...crew.people, ...(puss ? [puss] : [])], groups = { clerk: [], gated: [], desk: [], far: [], back: [], front: [] }
       for (const p of all) groups[p.gate ? 'gated' : p.within ?? ((p.deep ?? p.y) > 45 ? 'far' : (p.deep ?? p.y) > KIOSK[1] ? 'back' : 'front')].push(p)
       const order = p => p.gate > 5 ? 100 + p.x : (p.deep ?? p.y) + ((p.up ?? 0) > 0.7 ? 0.5 : 0) + (p.over ? -0.01 : 0), runs = {}
       for (const p of all) p.rank = order(p)
@@ -185,6 +186,7 @@ export async function mount(canvas, signal, { asset }) {
       // shadows (red) and the dimness under feet (green)
       start(shadow, 0, 0, 0, 1); gl.disable(gl.BLEND); gl.colorMask(true, false, false, false); for (const name of ['far', 'back', 'front', 'near', 'cast']) paint(name, shadow, { uMode: 1, uCast: sunny }, CORNERS[name][0])
       for (const p of all) if (p.look && (p.up ?? 0) < 0.7 && !p.within && !p.gate) { const q = cam([p.x, 0, p.y]), r = 0.42 * q[3] * lerp(1, 1.5, night); spot(q[0], q[1], r, r * 0.3, 0, 1, 0, 1 - (bodies.get(p.id)?.lamp[2] ?? 0)) }
+      if (puss && puss.up < 0.7) { const q = cam([puss.x, 0, puss.y]), r = 0.34 * q[3]; spot(q[0], q[1], r, r * 0.34, 0, 1, 0, 1 - puss.up / 0.7) }
       blend(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.colorMask(false, true, false, false); dabs(shadow, lerp(0.45, 1, L.daylight)); gl.colorMask(true, true, true, true); shadow.done()
       // reflections
       start(mirror, 0, 0, 0, 0); gl.disable(gl.BLEND); paint('far', mirror, { uMode: 2 }, CORNERS.far[1]); paint('back', mirror, { uMode: 2 }, CORNERS.back[1]); kioskPiece(mirror, 0, true); gl.disable(gl.BLEND); if (night > 0.3) paint('hands below', mirror, { uMode: 2 }, 10); for (const name of ['front', 'near']) paint(name, mirror, { uMode: 2 }, CORNERS[name][1])

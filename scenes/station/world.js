@@ -1,5 +1,6 @@
 // What the station is doing and who is in it. No drawing here.
 import { curve } from '../../jam/people.js'
+import { cat } from './cat.js'
 import { CLOSED, DANCING, HOURS, crowdOf, hoursOf, music, windowOpen } from './crowd.js'
 import { DROP, grasp, luggage } from './figure.js'
 import { Trip, bag, mixed, move, carriedAt, spotAt, still } from './motion.js'
@@ -119,11 +120,11 @@ export function hall(frame) {
     let o = q.deep ?? q.y; if (back <= o) o = back - 0.005; if (front >= o) o = front + 0.005; q.deep = o; for (const p of behind) { const y = p.deep ?? p.y; if (y <= o) p.deep = o + 0.01 + (y - o) * 0.001 } }
   CLERKS.forEach((p, i) => { if (now.windows[i]) out.push(fixture(p, t, 'clerk', true)) })   // they come and go through the office behind the glass
   INSIDE.forEach((p, i) => { if (now.kiosk > 0.9 && (i === 0 || between(frame.local.hour, 6.5, 22))) out.push(fixture(p, t, 'desk', true)) })   // and these by the little door at the back of the desk
-  return { people: out, things: [...seats, ...things, ...extras(frame, out)] }
+  return { people: out, things: [...seats, ...things, ...extras(frame, out)], cat: cat(frame) }
 }
 // Yesterday's people who are still about after 04:00: the same trips, on today's clock.
 function late(p) { if (p.today) return p.today; const q = Object.assign(Object.create(Trip.prototype), p, { shifted: true, legs: p.legs.map(l => ({ ...l, born: l.t0, t0: l.t0 - 86400, t1: l.t1 - 86400 })), dries: p.dries - 86400, brolly: p.brolly && { ...p.brolly, shut: p.brolly.shut - 86400, open: p.brolly.open - 86400 }, moments: undefined }); q.legs.owner = p.legs.owner === p ? q : null; q.i = 0; return p.today = q.ready() }
-export const cast = frame => hall(frame).people
+export const cast = frame => { const { people, cat } = hall(frame); return cat ? [...people, cat] : people }
 
 // A thing stands where it was put. Before that it comes in with somebody, and later it goes out with somebody.
 const S = [0, 0, 0, 0]

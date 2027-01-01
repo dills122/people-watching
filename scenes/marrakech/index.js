@@ -3,7 +3,8 @@ import { createGL } from './gl.js'
 import { createPuppets } from './puppet.js'
 import { lightAt, sunOn, lerp, clamp, smooth, density } from './light.js'
 import { dress, REGULARS, cook } from './looks.js'
-import { cast, scenery } from './world.js'
+import { crowd, scenery } from './world.js'
+import { cat, outline, paintCat, stillAt } from './cat.js'
 import { weatherAt } from './weather.js'
 import { MASTS, TOP } from './troupe.js'
 import { proj, stalls, CART, TAILOR, W, H, CX, HY, F, CAM } from './place.js'
@@ -17,6 +18,8 @@ const CLOTH = ['#ffffff', '#efb795', '#f6dfa6', '#c4d2df', '#ffffff', '#cfd8b8',
 // how lamplight falls away with distance, by the square of the distance in eighths
 const FALL = Float32Array.from({ length: 1602 }, (_, i) => smooth(200, 130, i / 8) / (1 + (i / 8 / 7.5) ** 1.25))
 const STAIN = { dye: density('#7a86d0'), oil: density('#c0a890'), scorch: density('#a09090') }
+
+const GINGER = density('#c9813f')
 
 const LAMPS = 240, lampX = new Float64Array(LAMPS), lampZ = new Float64Array(LAMPS), lampI = new Float64Array(LAMPS)
 // Everything is painted from far to near: each thing is put in with its distance, and they are dealt out by it in two rounds, as one sorts cards.
@@ -32,13 +35,15 @@ const depth = (() => {
 
 export async function mount(canvas, signal, { asset }) {
   const read = async name => { const r = await fetch(asset(name), { signal }); if (!r.ok) throw new Error('Missing ' + name); return r }, image = async name => createImageBitmap(await (await read(name)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), json = async name => (await read(name)).json()
-  const [figures, props] = await Promise.all([json('figures.json'), json('props.json')])
+  const [figures, props, puss, ...sheets] = await Promise.all([json('figures.json'), json('props.json'), json('cat.json'), image('cat0a.webp'), image('cat0b.webp')])
+  // the cat's small sheet goes on the empty lower half of the last sheet of props
+  const last = props.sheets - 1, FREE = 1024; for (const n in puss.index) { const [, x, y, ...more] = puss.index[n]; props.index[n] = [last, x, y + FREE, ...more] }
   const names = s => [...Array(figures.sheets).keys()].map(i => `figures${i}${s}.webp`).concat([...Array(props.sheets).keys()].map(i => `props${i}${s}.webp`))
   const [a, b, wide] = await Promise.all([Promise.all(names('a').map(image)), Promise.all(names('b').map(image)), Promise.all(['towna.webp', 'townb.webp', 'atlasa.webp', 'atlasb.webp', 'grounda.webp'].map(image))])
   signal.throwIfAborted()
   const G = createGL(canvas), { gl, P } = G
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
-  G.stack(1, a, 2048); G.stack(2, b, 2048); wide.forEach((im, i) => G.flat(4 + i, im)); for (const im of [...a, ...b, ...wide]) im.close()
+  sheets.forEach((im, i) => G.stack(1 + i, i ? b : a, 2048, [im, FREE])); wide.forEach((im, i) => G.flat(4 + i, im)); for (const im of [...a, ...b, ...wide, ...sheets]) im.close()
   const sky = G.target(9), lit = G.target(10), shadow = G.target(11), scene = G.target(12), back = G.target(13), grain = [G.target(14), G.target(15)], glass = G.target(17), images = G.batch([4, 4, 4, 4, 4]), sprites = G.batch([4, 4, 4, 4, 4, 4]), casts = G.batch([4, 4, 4, 4, 4]), pools = G.batch([4]); lit.size(400, 225)
   const pup = createPuppets(figures, props), lampData = new Float32Array(4 * 120)
   let view = [1, 1, 0, 0], seen = [0, W], low = 0, air_ = [0, -2, W, 362], still = false, skyKey = '', grainFor = null
@@ -49,7 +54,7 @@ export async function mount(canvas, signal, { asset }) {
   let winter = 0
 
   function draw(frame) {
-    const t = (frame.time % 86400000) / 1000, day = frame.today, L = lightAt(frame), people = cast(frame), S = scenery(frame), sky_ = weatherAt(day, frame.local.ms), { wind, wet, over } = sky_, gusty = still ? 0 : max(0, wind - .35) / .65; winter = day.winter ? 1 : 0
+    const t = (frame.time % 86400000) / 1000, day = frame.today, L = lightAt(frame), people = crowd(frame), S = scenery(frame), sky_ = weatherAt(day, frame.local.ms), { wind, wet, over } = sky_, gusty = still ? 0 : max(0, wind - .35) / .65; winter = day.winter ? 1 : 0
     if (over > .001) overcast(L, over)
     // ---- lamps
     const lampK = clamp(.12 + .88 * L.dark), lamps = S.lamps.slice(); let n = 0
@@ -118,6 +123,10 @@ export async function mount(canvas, signal, { asset }) {
           const lit = sunA && smooth(.01, .1, light.sun + (moonUp ? 1 : 0)); if (lit) lay(sx, sz, sunA * lit, 0); if (mirror && p.y < 75) { const tint = (od, more) => od.map((v, i) => [1, .985, .95][i] * Math.exp(-(v * .85 + more + dim[i] * (.8 - .7 * min(1, light.I)))) * wet), h = pup.f['turban-f']; pup.image(p.x, p.y, body.x * ht, -(body.y + body.h) * ht, (body.x + body.w) * ht, -body.y * ht, body, tint(look.robe, .12)); pup.image(p.x, p.y, h.x * ht, (.845 - drop - h.y - h.h) * ht, (h.x + h.w) * ht, (.845 - drop - h.y) * ht, h, tint(look.hat ?? look.skin, .2)) }
           if (L.dark > .15 && L.sunlight < .3) { const far = lerp(.6, 1.1, p.seed * 7 % 1) * (low > .7 ? .8 : 1), k = smooth(.06, .2, light.I), gx = lerp(-.62, -light.lx, k), gz = lerp(-.5, -light.lz, k); lay(gx * far, gz * far, 0, clamp(lerp(.6 * (1 - .8 * L.night), .55 + .45 * light.I, k)) * L.dark * (1 - .6 * wet)) } } }
     }
+    // the cat, who has a shadow like anybody else, and is in the puddles like anybody else
+    { const q = still ? stillAt(day, frame.local.ms / 1000) : cat(frame).cat, l = lightOn(q.x, q.y); if (!away(q.x, q.y, 1)) { put(q.y, () => paintCat(pup, q, l, still ? 0 : t)); ground(q.x, q.y, .3)
+      const lit = sunA && smooth(.01, .1, l.sun + (moonUp ? 1 : 0)), k = smooth(.06, .2, l.I), dark = L.dark > .15 && L.sunlight < .3 ? clamp(lerp(.6 * (1 - .8 * L.night), .55 + .45 * l.I, k)) * L.dark * (1 - .6 * wet) : 0
+      for (const [c, d, a, u0, w0, u1, w1] of outline(pup, q)) { if (lit) pup.shade(q.x, q.y, u0 * d, w0, u1 * d, w1, c, sx, sz, sunA * lit * a, 0, 0); if (dark) pup.shade(q.x, q.y, u0 * d, w0, u1 * d, w1, c, lerp(-.62, -l.lx, k) * .8, lerp(-.5, -l.lz, k) * .8, 0, dark * a, 0); if (mirror) pup.image(q.x, q.y, u0 * d, w0, u1 * d, w1, c, GINGER.map((v, i) => [1, .985, .95][i] * Math.exp(-(v * .85 + .12 + dim[i] * (.8 - .7 * min(1, l.I)))) * wet * a)) } } }
     // food stalls, at whatever stage of going up or coming down they have reached
     for (const s of S.stalls) { const q = stalls[s.n]; if (away(q.X, q.Z, 4)) continue; const light = lightOn(q.X, q.Z - 1.5); light.I *= .55; const g = s.lamp * lampK, foot = proj(q.X, q.Z - 1)[1], base = proj(q.X, q.Z - .45)[1]
       if (s.posts && s.canvas < 1) s.posts.forEach((k, i) => { if (k > 0) put(q.Z + (i < 2 ? -.98 : 1.02), () => pup.thing('post', q.X + [-1.8, 1.8, 1.55, -1.55][i], q.Z + (i < 2 ? -1 : 1), 0, light, { turn: (i % 3 ? 1 : -1) * 1.45 * (1 - k), scale: i < 2 ? .85 : .97 })) })

@@ -14,6 +14,8 @@ Most people down there are passing through and you will never see them again. Th
 
 **The newcomer.** A younger man in a deep blue cloak and a yellow turban, who tells stories too. Some weeks he is at the far end of the square, some weeks he is closer than Si Brahim would like, and some weeks he is not here at all. Count the heads round each of them.
 
+**Dunyazad, who listens.** A ginger cat with a white front and white feet. She comes to the ring at about twenty past four and sits in its open side with her back to you until the last story is told, and a good while after. In the early afternoon look for her asleep against Idir, beside the orange cart. In the small hours she has the watchman's fire, and before sunrise the soup man's pot. When it rains she sits under the cart.
+
 ### At the orange cart
 
 **Idir, who sells oranges.** Grey-blue robe, pale turban, near us on the right. He sets out at about eight, sleeps under his own cart from noon until half past three, and sells until nearly eleven at night. His pyramids shrink as the evening goes on.

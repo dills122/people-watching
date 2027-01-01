@@ -2,6 +2,7 @@
 // The day's comings and goings are planned in day.js, the long stories in tales.js, and the walking is in move.js.
 import { curve } from '../../jam/people.js'
 import { stalls, RING, bandAt, TUMB, CART, TAILOR, FAR_LAMPS } from './place.js'
+import { cat } from './cat.js'
 import { at, DOWN, hourOf, HOUR, MINUTE, apart, clamp, lerp, line, longer, map, outside, place, smooth, swing, melting, going, MELT } from './move.js'
 import { strollers, abreast } from './stroll.js'
 import { planOf, BALL, NEAR_RING, LAST } from './day.js'
@@ -111,7 +112,8 @@ const streets_ = e => e.here < 1 && (e.x > 25 || e.y > 150)
 // how long after arriving, and before leaving, somebody is still on the move
 const PARKED = 8000, settling = g => max(1700, DOWN[g.pose] ?? 0) + 100
 const ends = v => { if (v.open === undefined) { const a = v.legs[0], z = v.legs.at(-1), p = a.walk ? a.line.at(0) : { x: a.at[0], y: a.at[1] }, q = z.walk ? z.line.at(z.line.length) : { x: z.at[0], y: z.at[1] }; v.open = [outside(p.x, p.y), outside(q.x, q.y)] } return v.open }
-export function cast(frame) {
+export const cast = frame => [...crowd(frame), cat(frame)]
+export function crowd(frame) {
   if (cache.day === frame.today && cache.t === frame.time) return cache.list
   const { ms } = frame.local, day = frame.today, plan = planOf(day); plan.upTo(ms); plan.ahead(); const out = [], rope = LATELY.map(() => []), h = hourOf(ms), ball = ballAt(plan.props.games, ms)
   for (const v of plan.during(ms)) {

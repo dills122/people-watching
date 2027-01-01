@@ -19,6 +19,7 @@ You do not have to do anything. Sit with it for a minute and something will happ
 - **Cyrus Webb**, the night watchman, starts his rounds with a lantern at about half past ten.
 - **Bernadette**, **Mrs. Kowalska** and **Pearl** wash the floor from about one until four in the morning, side by side.
 - **Gus** pushes the mail cart, once in the early evening and several times in the night.
+- **Dinah**, the station's mouser, is a ginger cat with a white front and white feet. By day she lives on the counter of the information desk and naps through the rush. Some time after one in the morning, when the hall is hers, she gets down and sits by the clock that lies reflected in the floor, because its hand moves like a mouse. She makes way for the mops, and is back in her basket behind the desk by four.
 
 ## Passing through
 
